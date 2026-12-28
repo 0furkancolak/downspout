@@ -399,6 +399,17 @@ impl Live {
         *self.parts.lock().unwrap() = parts.iter().map(|part| LivePart::new(*part, false)).collect();
     }
 
+    /// For a video, where another program does the work.
+    pub fn show_progress(&self, received: u64, size: Option<u64>) {
+        let end = size.unwrap_or(UNKNOWN_END).max(received);
+        let mut parts = self.parts.lock().unwrap();
+        // It counts from less again after a pause.
+        let since = parts.first().map(|part| part.since).filter(|since| since.1 <= received);
+        let mut part = LivePart::new(Part { start: 0, written: received, end }, true);
+        part.since = since.unwrap_or(part.since);
+        *parts = vec![part];
+    }
+
     /// Only what is on the disk.
     pub fn saved(&self) -> Vec<Part> {
         self.parts.lock().unwrap().iter().map(|part| part.saved).collect()

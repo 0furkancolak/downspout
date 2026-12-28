@@ -3,6 +3,7 @@
 pub mod limit;
 pub mod name;
 pub mod transfer;
+pub mod video;
 
 use std::{
     collections::VecDeque,
@@ -24,6 +25,7 @@ use crate::{files, platform};
 use limit::Limiter;
 use name::Category;
 use transfer::{Failure, Head, Live, Part, Secrets, Source, Story, Stretch, Transfer, whole};
+use video::Quality;
 
 const LIST: &str = "downloads.json";
 
@@ -85,6 +87,9 @@ pub struct Download {
     /// Seconds since 1970: a queued one waits until then.
     #[serde(default)]
     pub begins: Option<i64>,
+    /// Set for a video that a page plays, with the quality that was chosen.
+    #[serde(default)]
+    pub video: Option<Quality>,
     /// None follows the settings.
     #[serde(default)]
     pub connections: Option<usize>,
@@ -107,7 +112,11 @@ pub struct Download {
 
 impl Download {
     pub fn category(&self) -> Category {
-        Category::of(&self.name)
+        match self.video {
+            Some(Quality::Audio) => Category::Music,
+            Some(_) => Category::Video,
+            None => Category::of(&self.name),
+        }
     }
 
     /// Where the file is or will be. None before the download began.
@@ -150,6 +159,7 @@ pub struct Wish {
     pub folder: Option<PathBuf>,
     pub connections: Option<usize>,
     pub sha256: Option<String>,
+    pub video: Option<Quality>,
     /// Only enters the list. Somebody starts it later.
     pub waits: bool,
     /// Seconds since 1970.
@@ -169,6 +179,15 @@ pub struct Rules {
     pub rate: u64,
     /// Minutes since midnight: downloads run from the first until the second.
     pub hours: Option<(u16, u16)>,
+}
+
+impl Rules {
+    fn folder_for(&self, category: Category) -> PathBuf {
+        match self.sorts_into_folders {
+            true => self.folder.join(category.label()),
+            false => self.folder.clone(),
+        }
+    }
 }
 
 /// One download as the window shows it.
@@ -426,7 +445,9 @@ impl Engine {
         let given_name = wish.name.filter(|name| !name.trim().is_empty()).map(|name| name::sanitize(&name));
         let id = self.change(|list| {
             let is_same = |entry: &&mut Entry| {
-                entry.download.url == url.as_str() && entry.download.state != State::Finished
+                entry.download.url == url.as_str()
+                    && entry.download.video == wish.video
+                    && entry.download.state != State::Finished
             };
             if let Some(entry) = list.entries.iter_mut().find(is_same) {
                 // The browser may bring a fresh login for one that failed.
@@ -454,6 +475,7 @@ impl Engine {
                 parts: Vec::new(),
                 state: if wish.waits { State::Paused } else { State::Queued },
                 begins: wish.begins,
+                video: wish.video,
                 connections: wish.connections,
                 sha256,
                 added: now(),
@@ -523,7 +545,7 @@ impl Engine {
             file
         });
         if let Some(file) = unfinished {
-            _ = fs::remove_file(file);
+            delete_partial(&file);
         }
         self.resume(&[id]);
     }
@@ -545,7 +567,9 @@ impl Engine {
                 let has_file = !entry.download.parts.is_empty() || entry.running.is_some();
                 let file = entry.download.partial_file().filter(|_| has_file);
                 let Some(mut running) = entry.running else {
-                    _ = file.map(fs::remove_file);
+                    if let Some(file) = &file {
+                        delete_partial(file);
+                    }
                     continue;
                 };
                 running.cancel.cancel();
@@ -554,7 +578,9 @@ impl Engine {
                     if let Some(task) = task {
                         _ = task.await;
                     }
-                    _ = file.map(fs::remove_file);
+                    if let Some(file) = &file {
+                        delete_partial(file);
+                    }
                 });
             }
         });
@@ -644,10 +670,13 @@ impl Engine {
     }
 
     async fn work(self, id: u64, cancel: CancellationToken, live: Arc<Live>) {
-        let result = self.load(id, &cancel, &live).await;
-        let result = match result {
-            Ok(()) => self.complete(id).await,
-            Err(failure) => Err(failure),
+        let is_video = self.list().entry(id).is_some_and(|entry| entry.download.video.is_some());
+        let result = match is_video {
+            true => self.load_video(id, &cancel, &live).await,
+            false => match self.load(id, &cancel, &live).await {
+                Ok(()) => self.complete(id).await,
+                Err(failure) => Err(failure),
+            },
         };
         self.change(|list| {
             let Some(entry) = list.entry(id) else { return };
@@ -682,6 +711,75 @@ impl Engine {
         // At once, because the file has its name now, and a list that does not know that would load it again.
         let saved = tokio::task::spawn_blocking(move || self.save());
         _ = saved.await;
+    }
+
+    /// The unfinished one is a folder here, because a video comes in several files that are joined at the end.
+    async fn load_video(&self, id: u64, cancel: &CancellationToken, live: &Live) -> Result<(), Failure> {
+        let gone = || Failure::Final("The download is not in the list any more".into());
+        let fail = |error: anyhow::Error| Failure::Final(format!("{error:#}"));
+        let (download, rules) = {
+            let mut list = self.list();
+            let rules = list.rules.clone();
+            (list.entry(id).ok_or_else(gone)?.download.clone(), rules)
+        };
+        live.set(&download.parts);
+        let job = video::Job {
+            url: &download.url,
+            page: download.page.as_deref(),
+            quality: download.video.ok_or_else(gone)?,
+            connections: download.connections.or(rules.connections),
+            rate: rules.rate,
+            cancel,
+        };
+        let found = job.find().await?;
+        let has_folder =
+            !download.parts.is_empty() && download.partial_file().is_some_and(|file| file.is_dir());
+        let partial = match has_folder {
+            true => download.partial_file().ok_or_else(gone)?,
+            false => self.prepare_video(id, &found).map_err(fail)?,
+        };
+        live.show_progress(live.received(), found.size);
+        self.0.changed.send_replace(());
+        let file = job.load(&found, &partial, live).await?;
+
+        let mut list = self.list();
+        let download = &mut list.entry(id).ok_or_else(gone)?.download;
+        let folder = download.folder.clone().ok_or_else(gone)?;
+        let wanted = video::name_for(&download.name, &file);
+        let is_taken = |path: &Path| name::exists(path) || name::exists(&name::partial(path));
+        let name = name::free_name(&folder, &wanted, is_taken);
+        platform::mark_as_downloaded(&file);
+        let renamed = fs::rename(&file, folder.join(&name));
+        renamed.map_err(|error| Failure::Final(format!("Could not give the file its name: {error}")))?;
+        delete_partial(&partial);
+        download.size = fs::metadata(folder.join(&name)).ok().map(|about| about.len());
+        download.name = name;
+        Ok(())
+    }
+
+    fn prepare_video(&self, id: u64, found: &video::Found) -> Result<PathBuf> {
+        let mut list = self.list();
+        let rules = list.rules.clone();
+        let download = &list.entry(id).context("The download is not in the list any more")?.download;
+        let folder = download.folder.clone().unwrap_or_else(|| rules.folder_for(download.category()));
+        let wanted = match download.is_name_chosen {
+            true => download.name.clone(),
+            false => name::sanitize(&found.title),
+        };
+        fs::create_dir_all(&folder)
+            .with_context(|| format!("Could not make the folder {}", folder.display()))?;
+        // Picture and sound are there twice while they are joined.
+        list.check_room(id, &folder, found.size.unwrap_or(0) * 2)?;
+        let is_taken = |path: &Path| name::exists(path) || name::exists(&name::partial(path));
+        let name = name::free_name(&folder, &wanted, is_taken);
+        let partial = name::partial(&folder.join(&name));
+        fs::create_dir(&partial).with_context(|| format!("Could not make {}", partial.display()))?;
+        let download = &mut list.entry(id).context("The download is not in the list any more")?.download;
+        (download.name, download.folder, download.size) = (name, Some(folder), found.size);
+        download.is_resumable = Some(true);
+        download.parts = vec![whole(found.size)];
+        list.has_unsaved = true;
+        Ok(partial)
     }
 
     async fn load(&self, id: u64, cancel: &CancellationToken, live: &Arc<Live>) -> Result<(), Failure> {
@@ -724,7 +822,9 @@ impl Engine {
         let mut list = self.list();
         let Some(entry) = list.entry(id) else { return };
         if !entry.download.parts.is_empty() {
-            _ = entry.download.partial_file().map(fs::remove_file);
+            if let Some(file) = entry.download.partial_file() {
+                delete_partial(&file);
+            }
         }
         entry.download.forget_progress();
     }
@@ -808,10 +908,7 @@ impl Engine {
         let rules = list.rules.clone();
         let download = &mut list.entry(id).context("The download is not in the list any more")?.download;
         let wanted = if download.is_name_chosen { download.name.clone() } else { head.name.clone() };
-        let folder = download.folder.clone().unwrap_or_else(|| match rules.sorts_into_folders {
-            true => rules.folder.join(Category::of(&wanted).label()),
-            false => rules.folder,
-        });
+        let folder = download.folder.clone().unwrap_or_else(|| rules.folder_for(Category::of(&wanted)));
         fs::create_dir_all(&folder)
             .with_context(|| format!("Could not make the folder {}", folder.display()))?;
         list.check_room(id, &folder, head.size.unwrap_or(0))?;
@@ -947,6 +1044,11 @@ async fn tick(engine: std::sync::Weak<Inner>) {
         }
         _ = tokio::task::spawn_blocking(move || engine.save()).await;
     }
+}
+
+fn delete_partial(partial: &Path) {
+    // Only this program makes a folder with that name, for a video.
+    _ = if partial.is_dir() { fs::remove_dir_all(partial) } else { fs::remove_file(partial) };
 }
 
 /// None when there is nothing to go on with, or when the file was moved or changed.
