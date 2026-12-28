@@ -36,7 +36,16 @@ releases.ubuntu.com adresinden 4,08 GB'lık bir dosya, veri merkezi hattında, a
 | aria2, 16 bağlantı | 297 ve 410 MB/s |
 | curl, 1 bağlantı, ilk 25 saniye | 20 ve 51 MB/s |
 
-Yani tek bağlantıdan kat kat hızlıdır, çok bağlantı kullanan başka iyi bir programla ise başa baştır. Internet Download Manager ile ölçüm yapılmadı.
+Yani tek bağlantıdan kat kat hızlıdır, çok bağlantı kullanan başka iyi bir programla ise başa baştır.
+
+Internet Download Manager 6.43 ile, onun varsayılan ayarlarıyla, kiralık bir Windows Server 2022 makinesinde, sırayla üçer ölçüm:
+
+| Dosya | Downspout, otomatik | Internet Download Manager |
+| --- | --- | --- |
+| 4,08 GB | 110, 141 ve 136 MB/s | 64, 72 ve 69 MB/s |
+| 608 MB | 70, 113 ve 60 MB/s | 55, 75 ve 78 MB/s |
+
+Büyük dosya, sürenin yarısından biraz fazlasında indi. Küçüğünde fark azdır ve üç turun birini diğer program kazandı. İkisini de o makinenin diski ve hattı sınırladı. Bu yüzden sonuç, hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
 
 Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 

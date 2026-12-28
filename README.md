@@ -36,7 +36,16 @@ A file of 4.08 GB from releases.ubuntu.com on a data centre line, two runs each,
 | aria2, 16 connections | 297 and 410 MB/s |
 | curl, 1 connection, first 25 seconds | 20 and 51 MB/s |
 
-So it is many times faster than one connection, and level with another good program that uses many. Internet Download Manager was not measured.
+So it is many times faster than one connection, and level with another good program that uses many.
+
+Against Internet Download Manager 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns:
+
+| File | Downspout, automatic | Internet Download Manager |
+| --- | --- | --- |
+| 4.08 GB | 110, 141 and 136 MB/s | 64, 72 and 69 MB/s |
+| 608 MB | 70, 113 and 60 MB/s | 55, 75 and 78 MB/s |
+
+The large file took a little over half the time. With the smaller one the difference is small, and one round of three went to the other program. Both were held back by that machine's disk and line, so this says little about a slow home line, where the line itself decides.
 
 Smaller files, measured with `tests/speed.rs` from the start to the finished file:
 
