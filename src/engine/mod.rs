@@ -723,25 +723,27 @@ impl Engine {
             is_resumable,
             connections,
         };
-        let running = transfer.run(first);
-        tokio::pin!(running);
-        let result = loop {
-            tokio::select! {
-                result = &mut running => break result,
-                () = sleep(CHECKPOINT), if is_resumable => self.note_progress(id, &file, live).await,
+        // Beside the transfer, because a disk can take seconds to say that everything is written.
+        let notes = async {
+            loop {
+                sleep(CHECKPOINT).await;
+                if is_resumable {
+                    self.note_progress(id, &file, live).await;
+                }
             }
+        };
+        let result = tokio::select! {
+            result = transfer.run(first) => result,
+            () = notes => unreachable!("it never ends"),
         };
         result?;
         if size.is_none() {
             let mut list = self.list();
             list.entry(id).ok_or_else(gone)?.download.size = Some(live.received());
         }
-        let synced = tokio::task::spawn_blocking(move || file.sync_all()).await;
-        match synced {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => Err(Failure::Final(format!("Could not write the file: {error}"))),
-            Err(error) => Err(Failure::Final(error.to_string())),
-        }
+        // The system writes the rest from its memory in the next seconds. Waiting for that made a download on Windows
+        // take almost twice as long. Browsers do not wait either.
+        Ok(())
     }
 
     /// Chooses the name, and makes the file with its full size, so that every connection can write at its place.
@@ -778,6 +780,7 @@ impl Engine {
         // Also for one that cannot continue: it says that the file is ours.
         download.parts = vec![whole(head.size)];
         list.has_unsaved = true;
+        platform::allow_holes(&file);
         if let Some(size) = head.size {
             file.set_len(size).context("Could not make room for the file")?;
         }

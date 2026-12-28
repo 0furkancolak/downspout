@@ -92,6 +92,34 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
     }
 }
 
+/// Without this Windows fills everything before a place with zeros when a connection writes there first, so that most of
+/// a file is written twice. A disk that knows no holes only stays slower. The other systems leave holes by themselves.
+#[cfg_attr(unix, expect(unused_variables))]
+pub fn allow_holes(file: &fs::File) {
+    #[cfg(windows)]
+    {
+        use std::{
+            os::windows::io::AsRawHandle as _,
+            ptr::{null, null_mut},
+        };
+        use windows_sys::Win32::System::{IO::DeviceIoControl, Ioctl::FSCTL_SET_SPARSE};
+        let mut count = 0;
+        // SAFETY: the handle lives as long as the file, and nothing but the count is written.
+        unsafe {
+            DeviceIoControl(
+                file.as_raw_handle(),
+                FSCTL_SET_SPARSE,
+                null(),
+                0,
+                null_mut(),
+                0,
+                &mut count,
+                null_mut(),
+            );
+        }
+    }
+}
+
 /// Writes at a place in the file, whatever other connections write elsewhere meanwhile.
 pub fn write_at(file: &fs::File, content: &[u8], place: u64) -> io::Result<()> {
     #[cfg(unix)]
