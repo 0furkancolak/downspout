@@ -3,12 +3,16 @@
 //!
 //! `cargo test --release --test speed -- --nocapture --test-threads=1` shows the table.
 //! `DOWNSPOUT_SPEED_URL=https://… cargo test --release --test speed -- --ignored --nocapture` measures a real server,
-//! and `DOWNSPOUT_SPEED_CONNECTIONS="1 automatic"` chooses what it compares.
+//! and `DOWNSPOUT_SPEED_CONNECTIONS="1 automatic"` chooses what it compares. `DOWNSPOUT_SPEED_SHA256` also checks the
+//! file, and `DOWNSPOUT_SPEED_TRACE=1` shows how it goes.
 
 use std::{
     io::Write as _,
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -23,12 +27,18 @@ const MB: usize = 1_000_000;
 
 /// Sends `size` bytes, or the asked part. Each connection gets `rate` bytes a second, or as many as it can take.
 async fn serve(size: usize, rate: Option<usize>) -> String {
+    serve_each(size, move |_| rate).await
+}
+
+/// The same, with a rate for the first connection, the second and so on. A rate of zero falls silent.
+async fn serve_each(size: usize, rate: impl Fn(usize) -> Option<usize> + Send + 'static) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/speed.bin", listener.local_addr().unwrap());
     let block: Arc<[u8]> = (0..64 * 1024).map(|index: usize| index as u8).collect();
     tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(answer(stream, size, rate, Arc::clone(&block)));
+        for number in 0.. {
+            let Ok((stream, _)) = listener.accept().await else { break };
+            tokio::spawn(answer(stream, size, rate(number), Arc::clone(&block)));
         }
     });
     url
@@ -63,11 +73,87 @@ async fn answer(
         stream.write_all(&block[offset..offset + count]).await?;
         at += count;
         if let Some(rate) = rate {
+            if rate == 0 {
+                std::future::pending::<()>().await;
+            }
             let due = Duration::from_secs_f64((at - first) as f64 / rate as f64);
             tokio::time::sleep_until((begin + due).into()).await;
         }
     }
     Ok(())
+}
+
+/// A server far away, as TCP and encryption make it: a greeting takes three round trips and a question one more, a new
+/// connection doubles its speed with every round trip until it has `each`, and all together share `line`.
+#[derive(Clone, Copy)]
+struct Far {
+    size: usize,
+    trip: Duration,
+    each: usize,
+    line: usize,
+}
+
+impl Far {
+    async fn serve(self) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/far.bin", listener.local_addr().unwrap());
+        let (line, connections) = (Arc::new(Mutex::new(Instant::now())), Arc::new(AtomicUsize::new(0)));
+        let count = Arc::clone(&connections);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                count.fetch_add(1, Ordering::Relaxed);
+                tokio::spawn(self.answer(stream, Arc::clone(&line)));
+            }
+        });
+        (url, connections)
+    }
+
+    async fn answer(self, mut stream: TcpStream, line: Arc<Mutex<Instant>>) -> std::io::Result<()> {
+        let block = vec![7; 64 * 1024];
+        let mut window = 14_000.;
+        tokio::time::sleep(self.trip * 3).await;
+        loop {
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(stream.read_u8().await?);
+            }
+            tokio::time::sleep(self.trip).await;
+            let head = String::from_utf8_lossy(&head).to_lowercase();
+            let range =
+                head.lines().find_map(|line| line.strip_prefix("range: bytes=")?.trim().split_once('-'));
+            let (first, last) = range.unwrap();
+            let first: usize = first.parse().unwrap();
+            let last = last.parse::<usize>().map_or(self.size, |last| last + 1);
+            let answer = format!(
+                "HTTP/1.1 206 Partial Content\r\nETag: \"far\"\r\nContent-Length: {}\r\n\
+                 Content-Range: bytes {first}-{}/{}\r\n\r\n",
+                last - first,
+                last - 1,
+                self.size,
+            );
+            stream.write_all(answer.as_bytes()).await?;
+            let (mut at, mut due, mut round) = (first, Instant::now(), 0);
+            while at < last {
+                let count = block.len().min(last - at);
+                let rate = f64::min(window / self.trip.as_secs_f64(), self.each as f64);
+                due += Duration::from_secs_f64(count as f64 / rate);
+                let turn = {
+                    let mut free = line.lock().unwrap();
+                    *free = (*free).max(Instant::now())
+                        + Duration::from_secs_f64(count as f64 / self.line as f64);
+                    *free
+                };
+                due = due.max(turn);
+                tokio::time::sleep_until(due.into()).await;
+                stream.write_all(&block[..count]).await?;
+                (at, round) = (at + count, round + count);
+                if round as f64 >= window {
+                    window = (window * 2.).min(self.each as f64 * self.trip.as_secs_f64());
+                    round = 0;
+                }
+            }
+        }
+    }
 }
 
 struct Measured {
@@ -108,9 +194,19 @@ async fn download(name: &str, url: &str, connections: Option<usize>, patience: D
     let engine = Engine::start(folder.join("data"), rules, Handle::current()).unwrap();
     let mut changes = engine.changes();
     let begin = Instant::now();
-    engine.add(Wish { url: url.into(), ..Wish::default() }).unwrap();
+    let sha256 = std::env::var("DOWNSPOUT_SPEED_SHA256").ok();
+    engine.add(Wish { url: url.into(), sha256, ..Wish::default() }).unwrap();
     let done = loop {
-        let shown = engine.shown().remove(0).download;
+        let shown = engine.shown().remove(0);
+        if std::env::var_os("DOWNSPOUT_SPEED_TRACE").is_some() {
+            let working = shown.stretches.iter().filter(|stretch| stretch.is_active).count();
+            println!(
+                "{:>6.2} s {:>7.1} MB {working:>3} connections",
+                begin.elapsed().as_secs_f64(),
+                shown.received as f64 / MB as f64
+            );
+        }
+        let shown = shown.download;
         assert_ne!(shown.state, State::Failed, "{:?}", shown.error);
         if shown.state == State::Finished {
             break shown;
@@ -206,6 +302,40 @@ async fn automatic_connections_grow_while_that_helps() {
     eight.print("1 MB/s for each connection, 8 connections");
     automatic.print("1 MB/s for each connection, automatic");
     assert!(automatic.time.as_secs_f64() < eight.time.as_secs_f64() * 0.7);
+}
+
+/// One bad connection of eight must not hold up a file that the others could have brought long ago.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lame_or_silent_connection_does_not_hold_up_the_rest() {
+    for (name, bad) in [("lame", 20_000), ("silent", 0)] {
+        let rate = move |number| Some(if number == 3 { bad } else { 2 * MB });
+        let url = serve_each(64 * MB, rate).await;
+        let measured = download(name, &url, Some(8), Duration::from_secs(60)).await;
+        measured.print(&format!("2 MB/s for each connection, one is {name}"));
+        assert!(measured.time < Duration::from_secs(9), "it took {:?}", measured.time);
+    }
+}
+
+/// Getting up to speed and coming to an end take time. A good engine loses little of what the line can do with them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_far_server_is_used_well() {
+    for (name, megabytes, trip, each, line) in [
+        ("Home, 25 MB/s, 40 ms", 100, 40, 6, 25),
+        ("Fibre, 125 MB/s, 40 ms", 400, 40, 12, 125),
+        ("Far away, 60 MB/s, 200 ms", 300, 200, 4, 60),
+        ("Data centre, 400 MB/s, 80 ms", 1200, 80, 20, 400),
+    ] {
+        let trip = Duration::from_millis(trip);
+        let far = Far { size: megabytes * MB, trip, each: each * MB, line: line * MB };
+        let (url, connections) = far.serve().await;
+        let measured = download("far", &url, None, Duration::from_secs(60)).await;
+        measured.print(name);
+        let used = measured.megabytes_a_second() / line as f64;
+        let connections = connections.load(Ordering::Relaxed);
+        println!("{:.0} % of the line, {connections} connections made", used * 100.);
+        // Each new one costs a greeting and has to get up to speed. There were 97 once.
+        assert!(connections < 60, "{connections} connections made");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

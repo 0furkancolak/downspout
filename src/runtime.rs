@@ -15,8 +15,10 @@ impl Runtime {
 }
 
 pub fn build() -> Result<Runtime> {
-    // Two, so that one connection that decrypts does not hold up the others.
-    Ok(Runtime(tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?))
+    // At least two, so that one connection that decrypts does not hold up the others. More cores decrypt more, and
+    // beyond eight there is no line that needs them.
+    let threads = std::thread::available_parallelism().map_or(2, |cores| cores.get().clamp(2, 8));
+    Ok(Runtime(tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build()?))
 }
 
 /// For calls that block, such as moving a file to the trash.

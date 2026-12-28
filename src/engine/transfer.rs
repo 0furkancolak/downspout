@@ -6,6 +6,7 @@
 
 use std::{
     fs::File,
+    io,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -19,7 +20,7 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::{
-    task::JoinSet,
+    task::{JoinHandle, JoinSet},
     time::{Instant, sleep, timeout},
 };
 use tokio_util::sync::CancellationToken;
@@ -28,9 +29,10 @@ use super::{limit::Limiter, name};
 use crate::platform;
 
 /// A connection costs a round trip or more, so smaller pieces are not worth one.
-const SMALLEST_PART: u64 = 256 * 1024;
+const SMALLEST_PART: u64 = 128 * 1024;
 
-/// Written at once, so that the disk has less to do. A crash loses at most this much for each connection.
+/// Written at once, so that the disk has less to do. A crash loses at most two of them for each connection. Larger
+/// ones were not faster, and with 32 connections they took hundreds of megabytes.
 const BUFFER: usize = 512 * 1024;
 
 const LONGEST_SILENCE: Duration = Duration::from_secs(30);
@@ -42,17 +44,52 @@ const TRIES: u32 = 20;
 /// For a connection that has others beside it. Many servers allow only a few.
 const TRIES_BESIDE_OTHERS: u32 = 2;
 
-/// Without a chosen number a download begins with this many, and gets more for as long as that makes it faster.
-const CONNECTIONS_AT_FIRST: usize = 8;
+/// Without a chosen number a download begins with one connection for so many bytes, up to this many of them, and gets
+/// more for as long as that makes it faster.
+const BYTES_FOR_ONE: u64 = 4 * 1024 * 1024;
+const MOST_AT_FIRST: u64 = 16;
 
 /// Many servers shut out whoever opens more.
 pub const MOST_CONNECTIONS: usize = 32;
 
-/// Long enough for new connections to reach their speed.
-const GROWTH_STEP: Duration = Duration::from_millis(1500);
+/// How often it looks whether the last connections made it faster.
+const GROWTH_STEP: Duration = Duration::from_millis(500);
+
+/// So many looks without a gain end the growth. The first can come before new connections reached their speed.
+const FLAT_STEPS: u32 = 3;
 
 /// Twice the connections have to bring at least this much, or they only burden the server.
 const WORTH_GROWING: f64 = 1.1;
+
+/// Over this time a connection is compared with what is usual for this download.
+const WATCH: Duration = Duration::from_secs(2);
+
+/// One that is so many times slower than usual is replaced by a new one.
+const LAME: f64 = 8.;
+
+/// For each part. A server that is slow on purpose must not be asked again and again.
+const REPLACEMENTS: u32 = 3;
+
+/// A connection asks for as much as it brings in this time. When it has read all it asked for, it can ask again
+/// without a new greeting and without getting up to speed again. Shorter ones would wait for answers too often.
+const PIECE: Duration = Duration::from_secs(3);
+const SMALLEST_PIECE: u64 = 4 * 1024 * 1024;
+const LARGEST_PIECE: u64 = 64 * 1024 * 1024;
+
+/// After this silence a connection without work takes over what another one waits for. Twice as long each time, so that
+/// a server that always takes long is not asked for ever.
+const TAKEOVER: Duration = Duration::from_millis(700);
+
+/// With a server that is far away everything takes longer. A new connection needs about so many times what an answer
+/// takes until it has its speed.
+const ANSWERS_TO_START: f64 = 8.;
+
+/// An answer that is there sooner is left alone. Whoever takes a part of it has to ask first, and the connection that
+/// brings it has to be closed.
+const WORTH_CUTTING: Duration = Duration::from_millis(400);
+
+/// How often a connection without work looks for some, and one that hears nothing whether its work was taken.
+const LOOK: Duration = Duration::from_millis(100);
 
 /// The end of a file whose size the server does not say.
 const UNKNOWN_END: u64 = u64::MAX;
@@ -148,6 +185,7 @@ pub fn client() -> reqwest::Result<Client> {
         .referer(false)
         .redirect(redirects)
         .connect_timeout(Duration::from_secs(20))
+        .pool_idle_timeout(Duration::from_secs(15))
         .build()
 }
 
@@ -256,12 +294,48 @@ struct LivePart {
     /// The first byte that has not arrived. What lies between it and `written` waits in memory.
     next: u64,
     is_taken: bool,
+    /// The end of what the connection has asked the server for.
+    asked: u64,
+    /// When it asked, and for the bytes from where.
+    since: (Instant, u64),
+    /// When bytes came, or when somebody began to wait for them.
+    heard: Instant,
+    takeovers: u32,
+}
+
+impl LivePart {
+    fn new(saved: Part, is_taken: bool) -> Self {
+        Self {
+            saved,
+            next: saved.written,
+            is_taken,
+            asked: saved.written,
+            since: (Instant::now(), saved.written),
+            heard: Instant::now(),
+            takeovers: 0,
+        }
+    }
+
+    /// How long the connection still needs at the speed it has had. None before its first byte.
+    fn time_left(&self) -> Option<Duration> {
+        let bytes = self.next - self.since.1;
+        let speed = bytes as f64 / self.since.0.elapsed().as_secs_f64().max(0.001);
+        (bytes > 0).then(|| Duration::from_secs_f64((self.saved.end - self.next) as f64 / speed.max(1.)))
+    }
+
+    fn is_busy(&self) -> bool {
+        self.is_taken && self.next < self.saved.end
+    }
 }
 
 /// What a running transfer shows to the window while it works.
 #[derive(Default)]
 pub struct Live {
     parts: Mutex<Vec<LivePart>>,
+    /// The bytes a second that one connection usually brings.
+    usual: Mutex<f64>,
+    /// The seconds between a question and the begin of its answer.
+    answer: Mutex<f64>,
 }
 
 /// For the window: where it begins, how far it is, where it ends, and whether a connection works on it.
@@ -275,8 +349,7 @@ pub struct Stretch {
 
 impl Live {
     pub fn set(&self, parts: &[Part]) {
-        let parts = parts.iter().map(|part| LivePart { saved: *part, next: part.written, is_taken: false });
-        *self.parts.lock().unwrap() = parts.collect();
+        *self.parts.lock().unwrap() = parts.iter().map(|part| LivePart::new(*part, false)).collect();
     }
 
     /// Only what is on the disk.
@@ -303,37 +376,100 @@ impl Live {
         self.parts.lock().unwrap().iter().filter(|part| part.is_taken).count()
     }
 
+    /// Whether a connection is far slower than the others, or than they were before they were done.
+    fn is_lame(&self, speed: f64) -> bool {
+        let mut usual = self.usual.lock().unwrap();
+        let is_lame = speed * LAME < *usual;
+        // Also with the lame ones: when the whole line gets slow, that becomes usual.
+        *usual = if *usual == 0. { speed } else { *usual * 0.9 + speed * 0.1 };
+        is_lame
+    }
+
+    fn answered(&self, time: Duration) {
+        let mut answer = self.answer.lock().unwrap();
+        let time = time.as_secs_f64();
+        *answer = if *answer == 0. { time } else { *answer * 0.8 + time * 0.2 };
+    }
+
     fn is_complete(&self) -> bool {
         self.parts.lock().unwrap().iter().all(|part| part.saved.written == part.saved.end)
     }
 
-    /// A part that nobody works on, or else the second half of the longest one.
+    /// A part that nobody works on, or else the second half of the longest one, or else what a silent connection waits
+    /// for.
     fn take(&self) -> Option<usize> {
         let mut parts = self.parts.lock().unwrap();
         let is_waiting = |part: &LivePart| !part.is_taken && part.next < part.saved.end;
         if let Some(index) = parts.iter().position(is_waiting) {
             parts[index].is_taken = true;
+            parts[index].heard = Instant::now();
             return Some(index);
         }
-        let longest = parts.iter_mut().filter(|part| part.saved.end != UNKNOWN_END);
-        let longest = longest.max_by_key(|part| part.saved.end - part.next)?;
-        let left = longest.saved.end - longest.next;
-        if left < 2 * SMALLEST_PART {
-            return None;
-        }
-        let middle = longest.next + left / 2;
-        let end = std::mem::replace(&mut longest.saved.end, middle);
-        parts.push(LivePart {
-            saved: Part { start: middle, written: middle, end },
-            next: middle,
-            is_taken: true,
-        });
+        let start = Duration::from_secs_f64(*self.answer.lock().unwrap() * ANSWERS_TO_START);
+        let known = |part: &&LivePart| part.saved.end != UNKNOWN_END;
+        let numbered = || parts.iter().enumerate().filter(|(_, part)| known(part) && part.is_busy());
+        let (longest, part) = numbered().max_by_key(|(_, part)| part.saved.end - part.next)?;
+        let middle = |part: &LivePart| part.next + (part.saved.end - part.next) / 2;
+        let is_worth_it = |part: &LivePart| {
+            part.saved.end - part.next >= SMALLEST_PART
+                && part.time_left().is_some_and(|time| time >= start.max(WORTH_CUTTING))
+        };
+        let (from, at, takeovers) = if part.saved.end.saturating_sub(part.asked) >= 2 * SMALLEST_PART {
+            // What was asked for already is left alone.
+            (longest, middle(part).max(part.asked), 0)
+        } else if let Some((slowest, part)) =
+            numbered().filter(|(_, part)| is_worth_it(part)).max_by_key(|(_, part)| part.time_left())
+        {
+            (slowest, middle(part), 0)
+        } else {
+            let is_silent = |part: &LivePart| {
+                part.heard.elapsed() >= start.max(TAKEOVER) * 2u32.pow(part.takeovers.min(6))
+            };
+            let (silent, part) = numbered().find(|(_, part)| is_silent(part))?;
+            (silent, part.next, part.takeovers + 1)
+        };
+        let from = &mut parts[from];
+        let end = std::mem::replace(&mut from.saved.end, at);
+        let mut part = LivePart::new(Part { start: at, written: at, end }, true);
+        part.takeovers = takeovers;
+        parts.push(part);
         Some(parts.len() - 1)
+    }
+
+    fn is_busy(&self) -> bool {
+        self.parts.lock().unwrap().iter().any(LivePart::is_busy)
+    }
+
+    /// The first answer brings everything.
+    fn ask_all(&self, index: usize) {
+        let part = &mut self.parts.lock().unwrap()[index];
+        part.asked = part.saved.end;
+        part.heard = Instant::now();
+        part.since = (part.heard, part.next);
+    }
+
+    /// The next piece for a connection of this speed, and the part it belongs to.
+    fn ask(&self, index: usize, speed: f64) -> LivePart {
+        let mut parts = self.parts.lock().unwrap();
+        let known = parts.iter().filter(|part| part.saved.end != UNKNOWN_END);
+        let left: u64 = known.map(|part| part.saved.end - part.next).sum();
+        let connections = parts.iter().filter(|part| part.is_taken).count().max(1) as u64;
+        // Smaller and smaller towards the end, so that all are done at about the same time.
+        let share = left / (2 * connections);
+        let piece = ((speed * PIECE.as_secs_f64()) as u64).min(share).clamp(SMALLEST_PIECE, LARGEST_PIECE);
+        let part = &mut parts[index];
+        let left = part.saved.end - part.next;
+        // A crumb at the end is not worth a question of its own.
+        part.asked = if left < piece + piece / 2 { part.saved.end } else { part.next + piece };
+        part.heard = Instant::now();
+        part.since = (part.heard, part.next);
+        *part
     }
 
     fn release(&self, index: usize) {
         let part = &mut self.parts.lock().unwrap()[index];
         part.is_taken = false;
+        part.asked = part.saved.written;
         // What did not reach the disk has to come again.
         part.next = part.saved.written;
     }
@@ -347,6 +483,7 @@ impl Live {
         let part = &mut self.parts.lock().unwrap()[index];
         let accepted = (bytes as u64).min(part.saved.end - part.next);
         part.next += accepted;
+        part.heard = Instant::now();
         accepted as usize
     }
 
@@ -363,6 +500,24 @@ impl Live {
 
 pub fn whole(size: Option<u64>) -> Part {
     Part { start: 0, written: 0, end: size.unwrap_or(UNKNOWN_END) }
+}
+
+/// Writes behind the back of a connection, so that it can receive meanwhile.
+#[derive(Default)]
+struct Writer {
+    buffer: Vec<u8>,
+    /// Written already, kept for its memory.
+    spare: Vec<u8>,
+    busy: Option<(usize, JoinHandle<io::Result<Vec<u8>>>)>,
+}
+
+/// Why a connection stopped without a failure.
+enum Ended {
+    /// Nothing of the part is left.
+    Done,
+    /// All that was asked for is there, and the part goes on.
+    Piece,
+    Lame,
 }
 
 pub struct Transfer {
@@ -386,7 +541,7 @@ impl Transfer {
         let mut wanted = match transfer.connections {
             _ if !transfer.is_resumable => 1,
             Some(connections) => connections.max(1),
-            None => CONNECTIONS_AT_FIRST,
+            None => (transfer.size.unwrap_or(0) / BYTES_FOR_ONE).clamp(2, MOST_AT_FIRST) as usize,
         };
         let mut grows = transfer.is_resumable && transfer.connections.is_none();
         loop {
@@ -398,23 +553,27 @@ impl Transfer {
                 workers.spawn(Arc::clone(&transfer).work(index, first.take()));
             }
             let mut failure = None;
-            let (mut measured, mut speed) = ((Instant::now(), before), 0.);
+            let (mut measured, mut best, mut flat) = ((Instant::now(), before), 0., 0);
             loop {
                 let ended = tokio::select! {
                     ended = workers.join_next() => ended,
                     () = tokio::time::sleep_until(measured.0 + GROWTH_STEP), if grows => {
                         let now = (Instant::now(), transfer.live.received());
                         let new = now.1.saturating_sub(measured.1) as f64 / (now.0 - measured.0).as_secs_f64();
-                        // With a speed limit there is nothing to win.
-                        grows = new > speed * WORTH_GROWING && wanted < MOST_CONNECTIONS && !transfer.limiter.is_on();
-                        (measured, speed) = (now, new);
-                        if grows {
+                        measured = now;
+                        if new > best * WORTH_GROWING {
+                            (best, flat) = (new, 0);
                             for _ in 0..wanted {
                                 let Some(index) = transfer.live.take() else { break };
                                 workers.spawn(Arc::clone(&transfer).work(index, None));
                             }
                             wanted *= 2;
+                        } else if new > 0. {
+                            // Far servers need a while for the first byte.
+                            flat += 1;
                         }
+                        // With a speed limit there is nothing to win.
+                        grows = flat < FLAT_STEPS && wanted < MOST_CONNECTIONS && !transfer.limiter.is_on();
                         continue;
                     }
                 };
@@ -434,6 +593,10 @@ impl Transfer {
                     }
                     Err(error) => failure = Some(Failure::Final(error.to_string())),
                 }
+                // Some may still wait for an answer that nobody needs any more.
+                if transfer.live.is_complete() {
+                    break;
+                }
             }
             if transfer.live.is_complete() {
                 return Ok(());
@@ -449,25 +612,47 @@ impl Transfer {
     }
 
     async fn work(self: Arc<Self>, mut index: usize, mut first: Option<Response>) -> Result<(), Failure> {
+        let mut speed = 0.;
         loop {
-            let result = self.fetch(index, first.take()).await;
+            let result = self.fetch(index, first.take(), &mut speed).await;
             self.live.release(index);
             result?;
-            match self.is_resumable.then(|| self.live.take()).flatten() {
-                Some(next) => index = next,
-                None => return Ok(()),
+            if !self.is_resumable {
+                return Ok(());
             }
+            index = loop {
+                if let Some(next) = self.live.take() {
+                    break next;
+                }
+                if !self.live.is_busy() {
+                    return Ok(());
+                }
+                tokio::select! {
+                    () = self.cancel.cancelled() => return Err(Failure::Stopped),
+                    () = sleep(LOOK) => {}
+                }
+            };
         }
     }
 
     /// One part, again and again until it is there.
-    async fn fetch(&self, index: usize, mut first: Option<Response>) -> Result<(), Failure> {
-        let mut failures = 0;
+    async fn fetch(&self, index: usize, mut first: Option<Response>, speed: &mut f64) -> Result<(), Failure> {
+        let (mut failures, mut replacements) = (0, 0);
         loop {
             let before = self.live.part(index).saved.written;
-            let (text, wait) = match self.try_fetch(index, first.take()).await {
+            let can_replace = replacements < REPLACEMENTS;
+            let (text, wait) = match self.try_fetch(index, first.take(), speed, can_replace).await {
+                Ok(Ended::Done) => return Ok(()),
+                Ok(Ended::Piece) => {
+                    failures = 0;
+                    continue;
+                }
+                Ok(Ended::Lame) => {
+                    replacements += 1;
+                    continue;
+                }
                 Err(Failure::Passing(text, wait)) if self.is_resumable => (text, wait),
-                result => return result,
+                Err(failure) => return Err(failure),
             };
             let part = self.live.part(index);
             if part.saved.written > before {
@@ -486,13 +671,22 @@ impl Transfer {
         }
     }
 
-    async fn try_fetch(&self, index: usize, first: Option<Response>) -> Result<(), Failure> {
+    async fn try_fetch(
+        &self,
+        index: usize,
+        first: Option<Response>,
+        speed: &mut f64,
+        can_replace: bool,
+    ) -> Result<Ended, Failure> {
         let mut response = match first {
-            Some(response) => response,
+            Some(response) => {
+                self.live.ask_all(index);
+                response
+            }
             None => {
-                let part = self.live.part(index);
+                let part = self.live.ask(index, *speed);
                 if part.next == part.saved.end {
-                    return Ok(());
+                    return Ok(Ended::Done);
                 }
                 tokio::select! {
                     () = self.cancel.cancelled() => return Err(Failure::Stopped),
@@ -500,20 +694,26 @@ impl Transfer {
                 }
             }
         };
-        let mut buffer = Vec::new();
-        let received = self.receive(index, &mut response, &mut buffer).await;
+        let mut writer = Writer::default();
+        let begin = (Instant::now(), self.live.part(index).next);
+        let received = self.receive(index, &mut response, &mut writer, can_replace).await;
         // Whatever ended it, what arrived is kept.
-        self.write(index, &mut buffer).await?;
+        self.write(index, &mut writer).await?;
+        self.settle(index, &mut writer).await?;
+        let bytes = self.live.part(index).next - begin.1;
+        *speed = bytes as f64 / begin.0.elapsed().as_secs_f64().max(0.001);
         received
     }
 
     async fn ask(&self, part: LivePart) -> Result<Response, Failure> {
-        let range = format!("bytes={}-{}", part.next, part.saved.end - 1);
+        let range = format!("bytes={}-{}", part.next, part.asked - 1);
         let mut request = self.source.request(&self.client).header(RANGE, range);
         if let Some(validator) = &self.validator {
             request = request.header(IF_RANGE, validator);
         }
+        let begin = Instant::now();
         let response = send(request).await?;
+        self.live.answered(begin.elapsed());
         if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
             return Err(Failure::Changed);
         }
@@ -534,32 +734,42 @@ impl Transfer {
         &self,
         index: usize,
         response: &mut Response,
-        buffer: &mut Vec<u8>,
-    ) -> Result<(), Failure> {
-        let mut last_write = Instant::now();
+        writer: &mut Writer,
+        can_replace: bool,
+    ) -> Result<Ended, Failure> {
+        let can_replace = can_replace && self.is_resumable;
+        let (mut last_write, mut last_chunk) = (Instant::now(), Instant::now());
+        let mut watched = (Instant::now(), 0);
         loop {
             let chunk = tokio::select! {
                 () = self.cancel.cancelled() => return Err(Failure::Stopped),
-                chunk = timeout(LONGEST_SILENCE, response.chunk()) => chunk,
+                chunk = timeout(LOOK, response.chunk()) => chunk,
             };
-            let chunk = match chunk {
-                Ok(Ok(Some(chunk))) => chunk,
+            let accepted = match chunk {
+                Ok(Ok(Some(chunk))) => {
+                    last_chunk = Instant::now();
+                    let accepted = self.live.accept(index, chunk.len());
+                    writer.buffer.extend_from_slice(&chunk[..accepted]);
+                    accepted
+                }
                 Ok(Ok(None)) => {
                     let part = self.live.part(index);
                     if part.saved.end == UNKNOWN_END {
                         self.live.end_here(index);
-                    } else if part.next < part.saved.end {
+                    } else if part.next < part.saved.end.min(part.asked) {
                         return Err(Failure::Passing("The server ended the transfer too early".into(), None));
                     }
-                    return Ok(());
+                    let is_done = part.next == self.live.part(index).saved.end;
+                    return Ok(if is_done { Ended::Done } else { Ended::Piece });
                 }
                 Ok(Err(error)) => return Err(Failure::Passing(explain(error), None)),
-                Err(_) => return Err(Failure::Passing("The server went silent".into(), None)),
+                Err(_) if last_chunk.elapsed() >= LONGEST_SILENCE => {
+                    return Err(Failure::Passing("The server went silent".into(), None));
+                }
+                Err(_) => 0,
             };
-            let accepted = self.live.accept(index, chunk.len());
-            buffer.extend_from_slice(&chunk[..accepted]);
-            if buffer.len() >= BUFFER || last_write.elapsed() >= Duration::from_secs(1) {
-                self.write(index, buffer).await?;
+            if writer.buffer.len() >= BUFFER || last_write.elapsed() >= Duration::from_secs(1) {
+                self.write(index, writer).await?;
                 last_write = Instant::now();
             }
             tokio::select! {
@@ -567,23 +777,51 @@ impl Transfer {
                 () = self.limiter.pay(accepted) => {}
             }
             let part = self.live.part(index);
+            if part.next == part.asked {
+                // The end of the answer was not read yet. Without it the connection cannot be used again.
+                _ = timeout(LOOK, response.chunk()).await;
+                let is_done = part.next == self.live.part(index).saved.end;
+                return Ok(if is_done { Ended::Done } else { Ended::Piece });
+            }
             if part.next == part.saved.end {
-                return Ok(());
+                return Ok(Ended::Done);
+            }
+            watched.1 += accepted;
+            let time = watched.0.elapsed();
+            if can_replace && time >= WATCH {
+                // With a speed limit all are slow, and not all the same.
+                if !self.limiter.is_on() && self.live.is_lame(watched.1 as f64 / time.as_secs_f64()) {
+                    return Ok(Ended::Lame);
+                }
+                watched = (Instant::now(), 0);
             }
         }
     }
 
-    async fn write(&self, index: usize, buffer: &mut Vec<u8>) -> Result<(), Failure> {
-        if buffer.is_empty() {
+    /// Begins to write what has arrived. Waits only when the disk is still busy with what came before.
+    async fn write(&self, index: usize, writer: &mut Writer) -> Result<(), Failure> {
+        if writer.buffer.is_empty() {
             return Ok(());
         }
-        let content = std::mem::take(buffer);
-        let bytes = content.len();
+        self.settle(index, writer).await?;
+        let mut content = std::mem::replace(&mut writer.buffer, std::mem::take(&mut writer.spare));
         let (file, place) = (Arc::clone(&self.file), self.live.part(index).saved.written);
-        let written = tokio::task::spawn_blocking(move || platform::write_at(&file, &content, place)).await;
-        match written {
-            Ok(Ok(())) => {
+        let bytes = content.len();
+        let task = tokio::task::spawn_blocking(move || {
+            platform::write_at(&file, &content, place)?;
+            content.clear();
+            Ok(content)
+        });
+        writer.busy = Some((bytes, task));
+        Ok(())
+    }
+
+    async fn settle(&self, index: usize, writer: &mut Writer) -> Result<(), Failure> {
+        let Some((bytes, task)) = writer.busy.take() else { return Ok(()) };
+        match task.await {
+            Ok(Ok(spare)) => {
                 self.live.wrote(index, bytes);
+                writer.spare = spare;
                 Ok(())
             }
             Ok(Err(error)) => Err(Failure::Final(format!("Could not write the file: {error}"))),
@@ -623,8 +861,18 @@ mod tests {
     }
 
     #[test]
+    fn a_connection_is_lame_beside_the_others_and_not_by_itself() {
+        let live = Live::default();
+        assert!(!live.is_lame(1000.));
+        assert!(!live.is_lame(500.));
+        assert!(live.is_lame(0.));
+        // The whole line got slow.
+        assert!((0..40).any(|_| !live.is_lame(10.)));
+    }
+
+    #[test]
     fn small_and_endless_files_are_not_split() {
-        for size in [Some(SMALLEST_PART), None] {
+        for size in [Some(2 * SMALLEST_PART - 1), None] {
             let live = Live::default();
             live.set(&[whole(size)]);
             assert_eq!(live.take(), Some(0));
