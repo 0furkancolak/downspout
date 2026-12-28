@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "Übergibt Downloads an die App Downspout auf diesem Rechner."
+  },
+  "menu": {
+    "message": "Mit Downspout herunterladen"
+  },
+  "send": {
+    "message": "Downloads an Downspout senden"
+  },
+  "looking": {
+    "message": "Die App wird gesucht…"
+  },
+  "connected": {
+    "message": "Mit Downspout $1 verbunden. Ein Rechtsklick auf einen Link geht auch."
+  },
+  "missing": {
+    "message": "Die App wurde nicht gefunden. Öffnen Sie Downspout und wählen Sie Einstellungen, Browser, Meine Browser verbinden."
+  }
+}

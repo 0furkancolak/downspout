@@ -19,6 +19,7 @@ use gpui_kit::{
 use super::{parts::dialog_button, workspace::Workspace};
 use crate::{
     engine::{Engine, Wish, addresses, name},
+    language::{say, t, tf},
     settings::Settings,
 };
 
@@ -51,7 +52,7 @@ pub fn open(engine: Engine, window: &mut Window, cx: &mut Context<Workspace>) {
         }
         let (submitted, engine, workspace) = (form.clone(), engine.clone(), workspace.clone());
         dialog
-            .title("Add download")
+            .title(t("Add download"))
             .w(px(560.))
             .child(form.clone())
             .footer(dialog_button("add", "Add"))
@@ -83,9 +84,9 @@ impl AddForm {
         Self {
             addresses: typed,
             found,
-            name: cx.new(|cx| InputState::new(window, cx).placeholder("As the server calls it")),
+            name: cx.new(|cx| InputState::new(window, cx).placeholder(t("As the server calls it"))),
             sha256: cx
-                .new(|cx| InputState::new(window, cx).placeholder("Checked at the end, if you have one")),
+                .new(|cx| InputState::new(window, cx).placeholder(t("Checked at the end, if you have one"))),
             folder: None,
             starts_now: true,
             error: None,
@@ -97,7 +98,7 @@ impl AddForm {
     fn submit(&mut self, engine: &Engine, cx: &mut Context<Self>) -> Option<u64> {
         cx.notify();
         if self.found.is_empty() {
-            self.error = Some("Paste an address that begins with http or https.".into());
+            self.error = Some(t("Paste an address that begins with http or https.").into());
             return None;
         }
         let is_one = self.found.len() == 1;
@@ -116,7 +117,7 @@ impl AddForm {
             match engine.add(wish) {
                 Ok(id) => last = Some(id),
                 Err(error) => {
-                    self.error = Some(format!("{error:#}").into());
+                    self.error = Some(say(&format!("{error:#}")).into());
                     return None;
                 }
             }
@@ -144,21 +145,21 @@ impl Render for AddForm {
         let muted = cx.theme().muted_foreground;
         let folder = self.folder.clone().unwrap_or_else(|| cx.global::<Settings>().folder());
         let hint = match self.found.as_slice() {
-            [] => "One address in a line. [01-12] stands for all numbers from 01 to 12.".to_owned(),
+            [] => t("One address in a line. [01-12] stands for all numbers from 01 to 12.").to_owned(),
             [one] => {
                 let url = crate::engine::parse_address(one).ok();
-                url.map(|url| format!("1 file: {}", name::from_url(&url))).unwrap_or_default()
+                url.map(|url| tf("1 file: {}", &[&name::from_url(&url)])).unwrap_or_default()
             }
-            several => format!("{} files", several.len()),
+            several => tf("{} files", &[&several.len()]),
         };
         let typed = v_flex()
             .gap_1()
-            .child(Textarea::new(&self.addresses).h(px(96.)).aria_label("Addresses"))
+            .child(Textarea::new(&self.addresses).h(px(96.)).aria_label(t("Addresses")))
             .child(div().text_xs().text_color(muted).truncate().child(hint));
         let choose = Button::new("choose-folder")
             .outline()
             .small()
-            .label("Choose…")
+            .label(t("Choose…"))
             .on_click(cx.listener(|form, _, window, cx| form.choose_folder(window, cx)));
         let folder = h_flex()
             .gap_2()
@@ -167,17 +168,19 @@ impl Render for AddForm {
         // A name and a checksum belong to one file.
         let is_one = self.found.len() < 2;
         let form = v_form()
-            .child(field().label("Addresses").child(typed))
-            .child(field().label("Folder").child(folder))
+            .child(field().label(t("Addresses")).child(typed))
+            .child(field().label(t("Folder")).child(folder))
             .when(is_one, |this| {
-                this.child(field().label("Name").child(Input::new(&self.name).id("name").aria_label("Name")))
-                    .child(
-                        field()
-                            .label("SHA-256")
-                            .child(Input::new(&self.sha256).id("sha256").aria_label("SHA-256")),
-                    )
+                this.child(
+                    field().label(t("Name")).child(Input::new(&self.name).id("name").aria_label(t("Name"))),
+                )
+                .child(
+                    field()
+                        .label("SHA-256")
+                        .child(Input::new(&self.sha256).id("sha256").aria_label("SHA-256")),
+                )
             });
-        let start = Checkbox::new("starts-now").label("Start now").checked(self.starts_now).on_change(
+        let start = Checkbox::new("starts-now").label(t("Start now")).checked(self.starts_now).on_change(
             cx.listener(|form, checked: &bool, _, cx| {
                 form.starts_now = *checked;
                 cx.notify();

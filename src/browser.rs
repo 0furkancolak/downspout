@@ -27,8 +27,12 @@ const FIREFOX_ID: &str = "extension@downspout.local";
 /// Browsers allow more, but one address never needs it.
 const LONGEST_MESSAGE: u32 = 256 * 1024;
 
-const EXTENSION: [(&str, &[u8]); 8] = [
+const EXTENSION: [(&str, &[u8]); 12] = [
     ("manifest.json", include_bytes!("../extension/manifest.json")),
+    ("_locales/en/messages.json", include_bytes!("../extension/_locales/en/messages.json")),
+    ("_locales/tr/messages.json", include_bytes!("../extension/_locales/tr/messages.json")),
+    ("_locales/de/messages.json", include_bytes!("../extension/_locales/de/messages.json")),
+    ("_locales/es/messages.json", include_bytes!("../extension/_locales/es/messages.json")),
     ("background.js", include_bytes!("../extension/background.js")),
     ("popup.html", include_bytes!("../extension/popup.html")),
     ("popup.js", include_bytes!("../extension/popup.js")),
@@ -101,9 +105,11 @@ pub fn is_called_by_browser(first_argument: &str) -> bool {
 /// Writes the extension to a folder, for the browser to load.
 pub fn unpack_extension(data_folder: &Path) -> Result<PathBuf> {
     let folder = data_folder.join("extension");
-    fs::create_dir_all(&folder).with_context(|| format!("Could not make {}", folder.display()))?;
     for (name, content) in EXTENSION {
-        fs::write(folder.join(name), content).with_context(|| format!("Could not write {name}"))?;
+        let file = folder.join(name);
+        let parent = file.parent().unwrap_or(&folder);
+        fs::create_dir_all(parent).with_context(|| format!("Could not make {}", parent.display()))?;
+        fs::write(&file, content).with_context(|| format!("Could not write {name}"))?;
     }
     Ok(folder)
 }

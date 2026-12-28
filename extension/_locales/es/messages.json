@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "Pasa las descargas a la app Downspout de este ordenador."
+  },
+  "menu": {
+    "message": "Descargar con Downspout"
+  },
+  "send": {
+    "message": "Enviar las descargas a Downspout"
+  },
+  "looking": {
+    "message": "Buscando la app…"
+  },
+  "connected": {
+    "message": "Conectado a Downspout $1. También funciona el clic derecho en un enlace."
+  },
+  "missing": {
+    "message": "No se encontró la app. Abre Downspout y elige Ajustes, Navegadores, Conectar mis navegadores."
+  }
+}

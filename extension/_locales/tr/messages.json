@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "İndirmeleri bu bilgisayardaki Downspout uygulamasına aktarır."
+  },
+  "menu": {
+    "message": "Downspout ile indir"
+  },
+  "send": {
+    "message": "İndirmeleri Downspout'a gönder"
+  },
+  "looking": {
+    "message": "Uygulama aranıyor…"
+  },
+  "connected": {
+    "message": "Downspout $1 bağlı. Bir bağlantıya sağ tıklamak da işe yarar."
+  },
+  "missing": {
+    "message": "Uygulama bulunamadı. Downspout'u açıp Ayarlar, Tarayıcılar, Tarayıcılarımı bağla yolunu izleyin."
+  }
+}

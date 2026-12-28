@@ -27,7 +27,8 @@ use super::{
 use crate::{
     engine::{Engine, Shown, State},
     inbox::{self, Letter},
-    platform::{StaysAwake, TRASH},
+    language::{say, t, tf},
+    platform::StaysAwake,
     runtime,
     settings::Settings,
 };
@@ -79,7 +80,7 @@ impl Workspace {
             workspace.hides_sidebar = !workspace.hides_sidebar;
             cx.notify();
         });
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search")));
         let searched = cx.subscribe(&search, |workspace: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 workspace.narrow(cx);
@@ -184,8 +185,8 @@ impl Workspace {
                 continue;
             }
             let note = match download.state {
-                State::Finished => Notification::success(format!("{} is finished", download.name)),
-                State::Failed => Notification::error(format!("{} failed", download.name)),
+                State::Finished => Notification::success(tf("{} is finished", &[&download.name])),
+                State::Failed => Notification::error(tf("{} failed", &[&download.name])),
                 _ => continue,
             };
             // Whoever looks at the window sees it there. Everybody else hears it from the system.
@@ -233,7 +234,9 @@ impl Workspace {
             if let Some(wish) = letter.into_wish() {
                 match self.engine.add(wish) {
                     Ok(id) => self.show_new(id, cx),
-                    Err(error) => window.push_notification(Notification::error(format!("{error:#}")), cx),
+                    Err(error) => {
+                        window.push_notification(Notification::error(say(&format!("{error:#}"))), cx)
+                    }
                 }
             }
             // A link from the browser stays quiet: whoever reads a page wants to go on reading.
@@ -361,7 +364,7 @@ impl Workspace {
         match shown.download.file().filter(|file| file.exists()) {
             Some(file) => cx.open_with_system(&file),
             None => {
-                let text = format!("{} is not there any more. It was moved or deleted.", shown.download.name);
+                let text = tf("{} is not there any more. It was moved or deleted.", &[&shown.download.name]);
                 window.push_notification(Notification::warning(text), cx);
             }
         }
@@ -385,8 +388,8 @@ impl Workspace {
         let selected = self.selected_items();
         let title = match selected.as_slice() {
             [] => return,
-            [one] => format!("Remove {}?", one.download.name),
-            several => format!("Remove {} downloads?", several.len()),
+            [one] => tf("Remove {}?", &[&one.download.name]),
+            several => tf("Remove {} downloads?", &[&several.len()]),
         };
         let ids: Vec<u64> = selected.iter().map(|shown| shown.download.id).collect();
         let has = |is_finished: bool| {
@@ -408,7 +411,10 @@ impl Workspace {
             let toggled = moves_files.clone();
             let files = has_finished.then(|| {
                 Checkbox::new("move-files")
-                    .label(format!("Also move the files to the {TRASH}"))
+                    .label(match cfg!(windows) {
+                        true => t("Also move the files to the Recycle Bin"),
+                        false => t("Also move the files to the Trash"),
+                    })
                     .checked(*moves_files.read(cx))
                     .on_change(move |checked: &bool, window, cx| {
                         toggled.write(cx, *checked);
@@ -417,10 +423,11 @@ impl Workspace {
             });
             alert
                 .title(title.clone())
-                .description(text)
+                .description(t(text))
                 .children(files)
                 .show_cancel(true)
-                .ok_text("Remove")
+                .ok_text(t("Remove"))
+                .cancel_text(t("Cancel"))
                 .ok_variant(ButtonVariant::Danger)
                 .on_ok(move |_, window, cx| {
                     let moves_files = *chosen.read(cx);
@@ -437,7 +444,7 @@ impl Workspace {
         cx.spawn_in(window, async move |workspace, cx| {
             if let Err(error) = removed.await {
                 _ = workspace.update_in(cx, |_, window, cx| {
-                    window.push_notification(Notification::error(format!("{error:#}")), cx);
+                    window.push_notification(Notification::error(say(&format!("{error:#}"))), cx);
                 });
             }
         })
@@ -457,8 +464,11 @@ impl Workspace {
         if window.has_active_dialog(cx) {
             window.close_all_dialogs(cx);
         }
-        let title =
-            if all == 1 { "A download is running".into() } else { format!("{all} downloads are running") };
+        let title = if all == 1 {
+            t("A download is running").into()
+        } else {
+            tf("{} downloads are running", &[&all])
+        };
         let text = match resumable == all {
             true => "They stop now and go on from the same place when you open Downspout again.",
             false => {
@@ -471,10 +481,10 @@ impl Workspace {
             let workspace = workspace.clone();
             alert
                 .title(title.clone())
-                .description(text)
+                .description(t(text))
                 .show_cancel(true)
-                .cancel_text("Keep downloading")
-                .ok_text("Quit")
+                .cancel_text(t("Keep downloading"))
+                .ok_text(t("Quit"))
                 .on_ok(move |_, _, cx| {
                     _ = workspace.update(cx, |workspace, cx| workspace.quit(cx));
                     true
@@ -500,8 +510,8 @@ impl Workspace {
         let has = |state: State| self.items.iter().any(|shown| shown.download.state == state);
         // One button, for what is possible now.
         let all = match (has(State::Downloading) || has(State::Queued), has(State::Paused)) {
-            (true, _) => Some((IconName::Pause, "Pause all", Box::new(PauseAll) as Box<dyn Action>)),
-            (false, true) => Some((IconName::Play, "Resume all", Box::new(ResumeAll) as Box<dyn Action>)),
+            (true, _) => Some((IconName::Pause, t("Pause all"), Box::new(PauseAll) as Box<dyn Action>)),
+            (false, true) => Some((IconName::Play, t("Resume all"), Box::new(ResumeAll) as Box<dyn Action>)),
             _ => None,
         };
         let all = all.map(|(icon, label, action)| {
@@ -518,12 +528,12 @@ impl Workspace {
             .primary()
             .small()
             .icon(IconName::Plus)
-            .label("Add")
-            .tooltip_with_action("Add a download", &AddDownload, None)
+            .label(t("Add"))
+            .tooltip_with_action(t("Add a download"), &AddDownload, None)
             .on_click(cx.listener(|workspace, _, window, cx| workspace.open_form(window, cx)));
         let search = Input::new(&self.search)
             .id("search")
-            .aria_label("Search")
+            .aria_label(t("Search"))
             .small()
             .cleanable(true)
             .prefix(Icon::new(IconName::Search).small().text_color(muted));
@@ -532,7 +542,7 @@ impl Workspace {
             .min_w_0()
             .gap_2()
             .pr_1()
-            .child(div().flex_1().min_w_0().text_sm().truncate().child(self.filter.label()))
+            .child(div().flex_1().min_w_0().text_sm().truncate().child(t(self.filter.label())))
             .child(div().w(px(220.)).child(search))
             .children(all)
             .child(add)
@@ -567,7 +577,7 @@ impl Render for Workspace {
                 .border_color(cx.theme().border)
                 .text_sm()
                 .text_color(cx.theme().danger)
-                .child(problem)
+                .child(say(&problem))
         });
         let list = list::render(self, window, cx);
         let page = v_flex().size_full().children(problem).child(list).children(details);

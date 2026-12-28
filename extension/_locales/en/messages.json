@@ -1,0 +1,20 @@
+{
+  "description": {
+    "message": "Hands downloads to the Downspout app on this computer."
+  },
+  "menu": {
+    "message": "Download with Downspout"
+  },
+  "send": {
+    "message": "Send downloads to Downspout"
+  },
+  "looking": {
+    "message": "Looking for the app…"
+  },
+  "connected": {
+    "message": "Connected to Downspout $1. A right click on a link works too."
+  },
+  "missing": {
+    "message": "The app was not found. Open Downspout, and choose Settings, Browsers, Connect my browsers."
+  }
+}

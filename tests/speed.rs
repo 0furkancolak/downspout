@@ -93,7 +93,7 @@ fn folder(name: &str) -> PathBuf {
 }
 
 /// From the click to the finished file with its name.
-async fn download(name: &str, url: &str, connections: usize, patience: Duration) -> Measured {
+async fn download(name: &str, url: &str, connections: Option<usize>, patience: Duration) -> Measured {
     let folder = folder(name);
     let rules = Rules {
         folder: folder.join("files"),
@@ -143,8 +143,8 @@ async fn plain(url: &str) -> Measured {
 #[tokio::test(flavor = "multi_thread")]
 async fn eight_connections_are_much_faster_when_the_server_limits_each_one() {
     let url = serve(16 * MB, Some(4 * MB)).await;
-    let one = download("limited-1", &url, 1, Duration::from_secs(60)).await;
-    let eight = download("limited-8", &url, 8, Duration::from_secs(60)).await;
+    let one = download("limited-1", &url, Some(1), Duration::from_secs(60)).await;
+    let eight = download("limited-8", &url, Some(8), Duration::from_secs(60)).await;
     one.print("4 MB/s for each connection, 1 connection");
     eight.print("4 MB/s for each connection, 8 connections");
     let gain = eight.megabytes_a_second() / one.megabytes_a_second();
@@ -157,8 +157,8 @@ async fn eight_connections_are_much_faster_when_the_server_limits_each_one() {
 async fn the_engine_keeps_up_with_a_fast_line() {
     let url = serve(400 * MB, None).await;
     plain(&url).await.print("No limit, thrown away");
-    let one = download("fast-1", &url, 1, Duration::from_secs(60)).await;
-    let eight = download("fast-8", &url, 8, Duration::from_secs(60)).await;
+    let one = download("fast-1", &url, Some(1), Duration::from_secs(60)).await;
+    let eight = download("fast-8", &url, Some(8), Duration::from_secs(60)).await;
     one.print("No limit, written to the disk, 1 connection");
     eight.print("No limit, written to the disk, 8 connections");
     for measured in [one, eight] {
@@ -167,12 +167,23 @@ async fn the_engine_keeps_up_with_a_fast_line() {
     }
 }
 
+/// Without a chosen number it finds out by itself that this server gives more to more connections.
+#[tokio::test(flavor = "multi_thread")]
+async fn automatic_connections_grow_while_that_helps() {
+    let url = serve(120 * MB, Some(MB)).await;
+    let eight = download("grow-8", &url, Some(8), Duration::from_secs(60)).await;
+    let automatic = download("grow", &url, None, Duration::from_secs(60)).await;
+    eight.print("1 MB/s for each connection, 8 connections");
+    automatic.print("1 MB/s for each connection, automatic");
+    assert!(automatic.time.as_secs_f64() < eight.time.as_secs_f64() * 0.7);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs the internet and DOWNSPOUT_SPEED_URL"]
 async fn a_real_server() {
     let url = std::env::var("DOWNSPOUT_SPEED_URL").expect("DOWNSPOUT_SPEED_URL is not set");
-    for connections in [1, 4, 8, 16] {
+    for connections in [Some(1), Some(8), Some(16), Some(32), None] {
         let measured = download("real", &url, connections, Duration::from_secs(300)).await;
-        measured.print(&format!("{connections} connections"));
+        measured.print(&connections.map_or("Automatic".into(), |count| format!("{count} connections")));
     }
 }

@@ -6,7 +6,7 @@ use downspout::{
     browser,
     engine::{Engine, parse_address},
     inbox::{self, Letter},
-    platform, runtime, settings,
+    language, platform, runtime, settings,
     view::Workspace,
 };
 use gpui_kit::{component::TitleBar, *};
@@ -38,7 +38,16 @@ fn main() -> anyhow::Result<()> {
         return inbox::send(&data_folder, &Letter::Show);
     };
     let settings = settings::load(&data_folder);
+    language::choose(settings.language.as_deref());
     let runtime = runtime::build()?;
+    if settings.is_connected {
+        let folder = data_folder.clone();
+        // The app may have moved, and an update may bring a new extension. Without it everything else still works.
+        runtime.handle().spawn_blocking(move || {
+            _ = browser::unpack_extension(&folder);
+            _ = browser::connect(&folder);
+        });
+    }
     let engine = Engine::start(data_folder.clone(), settings.rules(), runtime.handle())?;
     gpui_kit::application().with_assets(DownspoutAssets).run(move |cx| {
         // Windows shows notifications under this name.

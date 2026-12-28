@@ -9,7 +9,9 @@ use gpui_kit::{
 use super::workspace::Workspace;
 use crate::{
     engine::{Shown, State, transfer::Stretch},
-    format, theme,
+    format,
+    language::{say, t, tf},
+    theme,
 };
 
 const HEIGHT: f32 = 212.;
@@ -22,25 +24,24 @@ pub fn render(shown: &Shown, workspace: &Workspace, cx: &mut Context<Workspace>)
             .items_start()
             .gap_3()
             .text_xs()
-            .child(div().flex_shrink_0().w(px(84.)).text_color(muted).child(name))
+            .child(div().flex_shrink_0().w(px(84.)).text_color(muted).child(t(name)))
             .child(div().flex_1().min_w_0().truncate().child(Label::new(value).id(name).selectable(true)))
     };
     let size = match download.size {
         Some(size) if download.state != State::Finished => {
-            format!("{} of {}", format::bytes(shown.received), format::bytes(size))
+            tf("{} of {}", &[&format::bytes(shown.received), &format::bytes(size)])
         }
         Some(size) => format::bytes(size),
         None => format::bytes(shown.received),
     };
     let resuming = match download.is_resumable {
-        Some(true) => "Can be paused and continued",
-        Some(false) => "Starts over after a pause",
-        None => "Not known yet",
+        Some(true) => t("can be paused and continued"),
+        Some(false) => t("starts over after a pause"),
+        None => t("not known yet"),
     };
     let connections = match shown.connections {
         0 => resuming.to_owned(),
-        1 => format!("1, {}", resuming.to_lowercase()),
-        count => format!("{count}, {}", resuming.to_lowercase()),
+        count => format!("{count}, {resuming}"),
     };
     let folder = download.folder.as_ref().map(|folder| folder.display().to_string());
     let facts = v_flex()
@@ -57,13 +58,13 @@ pub fn render(shown: &Shown, workspace: &Workspace, cx: &mut Context<Workspace>)
                 .items_start()
                 .gap_3()
                 .text_xs()
-                .child(div().flex_shrink_0().w(px(84.)).text_color(muted).child("Problem"))
+                .child(div().flex_shrink_0().w(px(84.)).text_color(muted).child(t("Problem")))
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .text_color(cx.theme().danger)
-                        .child(Label::new(error).id("problem").selectable(true)),
+                        .child(Label::new(say(&error)).id("problem").selectable(true)),
                 )
         }));
     let speeds = workspace.engine().speeds(download.id);
@@ -79,8 +80,8 @@ pub fn render(shown: &Shown, workspace: &Workspace, cx: &mut Context<Workspace>)
                     .justify_between()
                     .text_xs()
                     .text_color(muted)
-                    .child("Last minute")
-                    .child(format!("Peak {}", format::speed(highest))),
+                    .child(t("Last minute"))
+                    .child(tf("Peak {}", &[&format::speed(highest)])),
             )
             .child(speed_chart(speeds, cx).h(px(84.)).w_full())
     });

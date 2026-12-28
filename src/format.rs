@@ -1,27 +1,30 @@
 //! Sizes, speeds and times in words.
 
+use crate::language::{decimal, tf};
+
 pub fn bytes(count: u64) -> String {
     // Decimal, as the Finder and the file managers of Linux count.
     for (size, unit) in [(1_000_000_000_000, "TB"), (1_000_000_000, "GB"), (1_000_000, "MB"), (1_000, "KB")] {
         if count >= size {
             let value = count as f64 / size as f64;
-            return if value < 10. { format!("{value:.2} {unit}") } else { format!("{value:.1} {unit}") };
+            let value = decimal(if value < 10. { format!("{value:.2}") } else { format!("{value:.1}") });
+            return format!("{value} {unit}");
         }
     }
     format!("{count} B")
 }
 
 pub fn speed(bytes_in_second: u64) -> String {
-    format!("{}/s", bytes(bytes_in_second))
+    tf("{}/s", &[&bytes(bytes_in_second)])
 }
 
 pub fn duration(seconds: u64) -> String {
     let (hours, minutes) = (seconds / 3600, seconds / 60 % 60);
     match (hours, minutes) {
-        (24.., _) => format!("{} d {} h", hours / 24, hours % 24),
-        (1.., _) => format!("{hours} h {minutes} min"),
-        (0, 1..) => format!("{minutes} min {} s", seconds % 60),
-        _ => format!("{seconds} s"),
+        (24.., _) => tf("{} d {} h", &[&(hours / 24), &(hours % 24)]),
+        (1.., _) => tf("{} h {} min", &[&hours, &minutes]),
+        (0, 1..) => tf("{} min {} s", &[&minutes, &(seconds % 60)]),
+        _ => tf("{} s", &[&seconds]),
     }
 }
 

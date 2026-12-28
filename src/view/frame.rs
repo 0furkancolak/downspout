@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 
 use super::menus::ToggleSidebar;
-use crate::theme;
+use crate::{language::t, theme};
 
 /// The space for the window buttons, and the row beside it.
 pub const TOP_ROW: f32 = 44.;
@@ -84,6 +84,6 @@ fn toggle() -> Button {
         .ghost()
         .small()
         .icon(IconName::PanelLeft)
-        .tooltip_with_action("Show or hide the sidebar", &ToggleSidebar, None)
+        .tooltip_with_action(t("Show or hide the sidebar"), &ToggleSidebar, None)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx))
 }

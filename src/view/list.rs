@@ -18,8 +18,8 @@ use gpui_kit::{
 
 use super::{
     menus::{
-        AddDownload, CopyAddress, LIST_CONTEXT, OpenFile, PasteAddress, PauseOrResume, RemoveSelected,
-        SelectEverything, SelectNext, SelectPrevious, ShowInFolder,
+        AddDownload, ConnectBrowser, CopyAddress, LIST_CONTEXT, OpenFile, PasteAddress, PauseOrResume,
+        RemoveSelected, SelectEverything, SelectNext, SelectPrevious, ShowInFolder,
     },
     parts::{category_icon, message, state_color, state_text},
     sidebar::Filter,
@@ -27,7 +27,9 @@ use super::{
 };
 use crate::{
     engine::{Shown, State},
-    format, theme,
+    format,
+    language::{say, t, tf},
+    theme,
 };
 
 const ROW: f32 = 44.;
@@ -49,7 +51,7 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         return div().flex_1().min_h_0().child(render_nothing(workspace, cx)).into_any_element();
     }
     let muted = cx.theme().muted_foreground;
-    let title = |text: &'static str, width: f32| div().flex_shrink_0().w(px(width)).child(text);
+    let title = |text: &'static str, width: f32| div().flex_shrink_0().w(px(width)).child(t(text));
     let head = h_flex()
         .flex_shrink_0()
         .h_8()
@@ -59,7 +61,7 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         .border_color(cx.theme().border)
         .text_xs()
         .text_color(muted)
-        .child(div().flex_1().min_w_0().pl_7().child("Name"))
+        .child(div().flex_1().min_w_0().pl_7().child(t("Name")))
         .child(title("Progress", STATE))
         .child(title("Size", SIZE).text_right())
         .child(title("Speed", SPEED).text_right())
@@ -103,25 +105,34 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
 
 fn render_nothing(workspace: &Workspace, cx: &App) -> AnyElement {
     if workspace.is_searching() {
-        return message("Nothing found", "No name or address has this text.", cx).into_any_element();
+        return message(t("Nothing found"), t("No name or address has this text."), cx).into_any_element();
     }
     match workspace.filter() {
         Filter::All => message(
-            "No downloads yet",
-            "Paste an address, or connect your browser in the settings to send links here.",
+            t("No downloads yet"),
+            t("Paste an address, or connect your browser so that its downloads come here."),
             cx,
         )
         .child(
-            Button::new("add-first")
-                .primary()
+            h_flex()
                 .mt_2()
-                .label("Add download")
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(AddDownload), cx)),
+                .gap_2()
+                .child(
+                    Button::new("add-first")
+                        .primary()
+                        .label(t("Add download"))
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddDownload), cx)),
+                )
+                .child(
+                    Button::new("connect-first")
+                        .outline()
+                        .label(t("Connect the browser"))
+                        .on_click(|_, window, cx| window.dispatch_action(Box::new(ConnectBrowser), cx)),
+                ),
         )
         .into_any_element(),
-        filter => {
-            message("Nothing here", format!("No download is in “{}”.", filter.label()), cx).into_any_element()
-        }
+        filter => message(t("Nothing here"), tf("No download is in “{}”.", &[&t(filter.label())]), cx)
+            .into_any_element(),
     }
 }
 
@@ -175,7 +186,7 @@ fn render_row(
     let from = download.url.split('/').nth(2).unwrap_or_default().to_owned();
     // The reason stands in the row, because a failed download needs a decision.
     let (below, below_color) = match &download.error {
-        Some(error) => (error.clone(), theme.danger),
+        Some(error) => (say(error), theme.danger),
         None => (from, theme::faint()),
     };
     let name = v_flex()
@@ -229,12 +240,16 @@ fn row_button(id: u64, state: State, cx: &mut Context<Workspace>) -> Button {
         State::Failed => (IconName::RotateCw, "Try again"),
         State::Finished => (IconName::FolderOpen, "Show in folder"),
     };
-    Button::new(("next-step", id)).ghost().small().icon(icon).tooltip(label).on_click(cx.listener(
-        move |workspace, _, _, cx| {
+    Button::new(("next-step", id))
+        .ghost()
+        .small()
+        .icon(icon)
+        .tooltip(t(label))
+        .accessibility_label(t(label))
+        .on_click(cx.listener(move |workspace, _, _, cx| {
             cx.stop_propagation();
             workspace.next_step(id, cx);
-        },
-    ))
+        }))
 }
 
 fn fill_menu(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
@@ -243,7 +258,7 @@ fn fill_menu(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupM
     type Act = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
     let item = |label: &'static str, act: Act| {
         let workspace = workspace.downgrade();
-        PopupMenuItem::new(label).on_click(move |_, window, cx| {
+        PopupMenuItem::new(t(label)).on_click(move |_, window, cx| {
             _ = workspace.update(cx, |workspace, cx| act(workspace, window, cx));
         })
     };

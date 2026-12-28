@@ -18,7 +18,9 @@ use super::{
 use crate::{
     assets::MARK,
     engine::{Shown, State, name::Category},
-    format, theme,
+    format,
+    language::t,
+    theme,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,17 +86,17 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
     let speed: u64 = workspace.items().iter().map(|shown| shown.speed).sum();
     let is_running = workspace.items().iter().any(|shown| shown.download.state == State::Downloading);
     let state = match (workspace.engine().problem(), is_running) {
-        (Some(_), _) => "The list has a problem".to_owned(),
+        (Some(_), _) => t("The list has a problem").to_owned(),
         (None, true) => format::speed(speed),
-        (None, false) if workspace.waits_for_hours() => "Waits for its hours".to_owned(),
-        (None, false) => "Idle".to_owned(),
+        (None, false) if workspace.waits_for_hours() => t("Waits for its hours").to_owned(),
+        (None, false) => t("Idle").to_owned(),
     };
     let dot = if is_running { cx.theme().ring } else { theme::faint() };
     let settings = Button::new("open-settings")
         .ghost()
         .small()
         .icon(IconName::Settings)
-        .tooltip_with_action("Settings", &OpenSettings, None)
+        .tooltip_with_action(t("Settings"), &OpenSettings, None)
         .on_click(|_, window, cx| open_settings(window, cx));
     let foot = h_flex()
         .flex_shrink_0()
@@ -118,7 +120,7 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
                 .min_h_0()
                 .overflow_y_scroll()
                 .children(states)
-                .when(!kinds.is_empty(), |this| this.child(heading("Kinds")))
+                .when(!kinds.is_empty(), |this| this.child(heading(t("Kinds"))))
                 .children(kinds),
         )
         .child(foot)
@@ -133,7 +135,7 @@ fn row(filter: Filter, workspace: &Workspace, cx: &mut Context<Workspace>) -> im
         .id(filter.label())
         .test_support()
         .role(Role::Button)
-        .aria_label(filter.label())
+        .aria_label(t(filter.label()))
         .h_7()
         .px_2()
         .gap_2()
@@ -143,7 +145,7 @@ fn row(filter: Filter, workspace: &Workspace, cx: &mut Context<Workspace>) -> im
             false => this.hover(move |this| this.bg(hovered)),
         })
         .child(Icon::new(filter.icon()).small().text_color(theme.muted_foreground))
-        .child(div().flex_1().child(filter.label()))
+        .child(div().flex_1().min_w_0().truncate().child(t(filter.label())))
         .when(count > 0, |this| {
             this.child(div().text_xs().text_color(theme::faint()).child(count.to_string()))
         })

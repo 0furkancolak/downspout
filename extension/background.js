@@ -84,7 +84,7 @@ api.runtime.onInstalled.addListener(() => {
   api.contextMenus.removeAll(() => {
     api.contextMenus.create({
       id: "download",
-      title: "Download with Downspout",
+      title: api.i18n.getMessage("menu"),
       contexts: ["link", "image", "video", "audio"],
       targetUrlPatterns: ["http://*/*", "https://*/*"],
     });

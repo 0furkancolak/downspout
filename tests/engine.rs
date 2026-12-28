@@ -203,7 +203,7 @@ fn rules(folder: &Path) -> Rules {
         folder: folder.join("files"),
         sorts_into_folders: false,
         running: 3,
-        connections: 8,
+        connections: Some(8),
         rate: 0,
         hours: None,
     }
@@ -357,7 +357,7 @@ async fn files_with_the_same_name_do_not_replace_each_other() {
 async fn only_as_many_run_as_the_rules_allow_and_hours_hold_them_back() {
     let (_, url) = Server { pause: Duration::from_millis(20), ..Server::default() }.start(4 * MB).await;
     let trial = Trial::new("queue");
-    let rules = Rules { running: 1, connections: 1, ..rules(&trial.folder) };
+    let rules = Rules { running: 1, connections: Some(1), ..rules(&trial.folder) };
     trial.engine.set_rules(rules.clone());
     let ids: Vec<u64> =
         (0..3).map(|number| trial.engine.add(wish(&format!("{url}?{number}"))).unwrap()).collect();

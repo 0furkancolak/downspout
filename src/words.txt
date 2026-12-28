@@ -1,0 +1,188 @@
+# English | Türkçe | Deutsch | Español
+# A {} stands for a name or a number. The order is the same in every language.
+All downloads | Tüm indirmeler | Alle Downloads | Todas las descargas
+Unfinished | Bitmeyenler | Unfertig | Sin terminar
+Finished | Bitti | Fertig | Terminado
+Failed | Başarısız | Fehlgeschlagen | Con error
+Kinds | Türler | Arten | Tipos
+Video | Video | Video | Vídeo
+Music | Müzik | Musik | Música
+Pictures | Resimler | Bilder | Imágenes
+Documents | Belgeler | Dokumente | Documentos
+Programs | Programlar | Programme | Programas
+Archives | Arşivler | Archive | Archivos comprimidos
+Other | Diğer | Sonstiges | Otros
+The list has a problem | Listede bir sorun var | Problem mit der Liste | La lista tiene un problema
+Waits for its hours | Saatini bekliyor | Wartet auf die Uhrzeit | Espera su horario
+Waiting | Sırada | Wartet | En cola
+Connecting | Bağlanıyor | Verbindet | Conectando
+Checking | Denetleniyor | Wird geprüft | Comprobando
+Paused | Duraklatıldı | Pausiert | En pausa
+Paused, {} | Duraklatıldı, {} | Pausiert, {} | En pausa, {}
+Idle | Boşta | Nichts zu tun | Inactivo
+Settings | Ayarlar | Einstellungen | Ajustes
+Settings… | Ayarlar… | Einstellungen… | Ajustes…
+Show or hide the sidebar | Kenar çubuğunu göster veya gizle | Seitenleiste ein- oder ausblenden | Mostrar u ocultar la barra lateral
+Name | Ad | Name | Nombre
+Progress | Durum | Fortschritt | Progreso
+Size | Boyut | Größe | Tamaño
+Speed | Hız | Tempo | Velocidad
+Time left | Kalan süre | Restzeit | Restante
+Added | Eklendi | Hinzugefügt | Añadido
+Nothing found | Sonuç yok | Nichts gefunden | No se encontró nada
+No name or address has this text. | Bu metin hiçbir adda ya da adreste geçmiyor. | Kein Name und keine Adresse enthält diesen Text. | Ningún nombre ni dirección contiene este texto.
+No downloads yet | Henüz indirme yok | Noch keine Downloads | Aún no hay descargas
+Paste an address, or connect your browser so that its downloads come here. | Bir adres yapıştırın ya da tarayıcınızı bağlayın, indirmeleri buraya gelsin. | Fügen Sie eine Adresse ein oder verbinden Sie Ihren Browser, damit seine Downloads hier landen. | Pega una dirección o conecta tu navegador para que sus descargas lleguen aquí.
+Connect the browser | Tarayıcıyı bağla | Browser verbinden | Conectar el navegador
+Nothing here | Burada bir şey yok | Hier ist nichts | Aquí no hay nada
+No download is in “{}”. | “{}” içinde indirme yok. | In „{}“ ist kein Download. | No hay descargas en «{}».
+Pause | Duraklat | Pausieren | Pausar
+Resume | Sürdür | Fortsetzen | Reanudar
+Try again | Yeniden dene | Erneut versuchen | Reintentar
+Show in folder | Klasörde göster | Im Ordner zeigen | Mostrar en la carpeta
+Open | Aç | Öffnen | Abrir
+Copy address | Adresi kopyala | Adresse kopieren | Copiar dirección
+Download again | Yeniden indir | Erneut herunterladen | Descargar de nuevo
+Remove… | Kaldır… | Entfernen… | Quitar…
+Address | Adres | Adresse | Dirección
+Folder | Klasör | Ordner | Carpeta
+Connections | Bağlantı | Verbindungen | Conexiones
+Problem | Sorun | Problem | Problema
+{} of {} | {} / {} | {} von {} | {} de {}
+can be paused and continued | duraklatılıp sürdürülebilir | lässt sich anhalten und fortsetzen | se puede pausar y reanudar
+starts over after a pause | duraklatılırsa baştan başlar | beginnt nach einer Pause von vorn | empieza de cero tras una pausa
+not known yet | henüz bilinmiyor | noch nicht bekannt | aún no se sabe
+Last minute | Son bir dakika | Letzte Minute | Último minuto
+Peak {} | En yüksek {} | Höchstwert {} | Máximo {}
+Add | Ekle | Hinzufügen | Añadir
+Add download | İndirme ekle | Download hinzufügen | Añadir descarga
+Addresses | Adresler | Adressen | Direcciones
+As the server calls it | Sunucunun verdiği ad | Wie der Server sie nennt | Como la llama el servidor
+Checked at the end, if you have one | Varsa indirme bitince denetlenir | Wird am Ende geprüft, falls vorhanden | Se comprueba al final, si la tienes
+Paste an address that begins with http or https. | http ya da https ile başlayan bir adres yapıştırın. | Fügen Sie eine Adresse ein, die mit http oder https beginnt. | Pega una dirección que empiece por http o https.
+One address in a line. [01-12] stands for all numbers from 01 to 12. | Her satıra bir adres. [01-12], 01'den 12'ye kadar bütün sayılar demektir. | Eine Adresse pro Zeile. [01-12] steht für alle Zahlen von 01 bis 12. | Una dirección por línea. [01-12] equivale a todos los números del 01 al 12.
+1 file: {} | 1 dosya: {} | 1 Datei: {} | 1 archivo: {}
+{} files | {} dosya | {} Dateien | {} archivos
+Choose… | Seç… | Wählen… | Elegir…
+Start now | Hemen başlat | Sofort starten | Empezar ahora
+Search | Ara | Suchen | Buscar
+Pause all | Tümünü duraklat | Alle pausieren | Pausar todo
+Resume all | Tümünü sürdür | Alle fortsetzen | Reanudar todo
+Add a download | İndirme ekle | Download hinzufügen | Añadir una descarga
+{} is finished | {} indirildi | {} ist fertig | {} ha terminado
+{} failed | {} indirilemedi | {} ist fehlgeschlagen | {} ha fallado
+{} is not there any more. It was moved or deleted. | {} artık yerinde değil. Taşınmış ya da silinmiş. | {} ist nicht mehr da. Die Datei wurde verschoben oder gelöscht. | {} ya no está. Se movió o se eliminó.
+Remove {}? | {} kaldırılsın mı? | {} entfernen? | ¿Quitar {}?
+Remove {} downloads? | {} indirme kaldırılsın mı? | {} Downloads entfernen? | ¿Quitar {} descargas?
+It leaves the list. The file stays unless you choose otherwise. | Listeden çıkar. Aksini seçmezseniz dosya kalır. | Der Eintrag verschwindet aus der Liste. Die Datei bleibt, wenn Sie nichts anderes wählen. | Sale de la lista. El archivo se queda si no eliges otra cosa.
+It leaves the list, and what was loaded so far is deleted. | Listeden çıkar ve şimdiye kadar inen kısım silinir. | Der Eintrag verschwindet aus der Liste, und das bisher Geladene wird gelöscht. | Sale de la lista y se borra lo descargado hasta ahora.
+They leave the list. Finished files stay unless you choose otherwise, and what is unfinished is deleted. | Listeden çıkarlar. Aksini seçmezseniz bitmiş dosyalar kalır, yarım kalanlar silinir. | Die Einträge verschwinden aus der Liste. Fertige Dateien bleiben, wenn Sie nichts anderes wählen, unfertige werden gelöscht. | Salen de la lista. Los archivos terminados se quedan si no eliges otra cosa, y los incompletos se borran.
+Also move the files to the Trash | Dosyaları da Çöp Sepeti'ne taşı | Dateien auch in den Papierkorb legen | Mover también los archivos a la Papelera
+Also move the files to the Recycle Bin | Dosyaları da Geri Dönüşüm Kutusu'na taşı | Dateien auch in den Papierkorb legen | Mover también los archivos a la Papelera de reciclaje
+Remove | Kaldır | Entfernen | Quitar
+Cancel | Vazgeç | Abbrechen | Cancelar
+A download is running | Bir indirme sürüyor | Ein Download läuft | Hay una descarga en curso
+{} downloads are running | {} indirme sürüyor | {} Downloads laufen | Hay {} descargas en curso
+They stop now and go on from the same place when you open Downspout again. | Şimdi durur, Downspout'u yeniden açtığınızda kaldıkları yerden devam ederler. | Sie halten jetzt an und laufen an derselben Stelle weiter, wenn Sie Downspout wieder öffnen. | Se detienen ahora y siguen desde el mismo punto cuando vuelvas a abrir Downspout.
+They stop now and go on when you open Downspout again. Those whose server cannot continue a file start from the beginning. | Şimdi durur, Downspout'u yeniden açtığınızda devam ederler. Sunucusu devam etmeyi desteklemeyenler baştan başlar. | Sie halten jetzt an und laufen weiter, wenn Sie Downspout wieder öffnen. Kann ein Server nicht fortsetzen, beginnt der Download von vorn. | Se detienen ahora y siguen cuando vuelvas a abrir Downspout. Las que su servidor no puede continuar empiezan de cero.
+Keep downloading | İndirmeye devam et | Weiter herunterladen | Seguir descargando
+Quit | Çık | Beenden | Salir
+Downloads | İndirmeler | Downloads | Descargas
+Speed and hours | Hız ve saatler | Tempo und Uhrzeiten | Velocidad y horario
+Browsers | Tarayıcılar | Browser | Navegadores
+Shortcuts | Kısayollar | Tastenkürzel | Atajos
+Language | Dil | Sprache | Idioma
+Language of the system | Sistemin dili | Sprache des Systems | Idioma del sistema
+Sort into folders by kind | Türe göre klasörlere ayır | Nach Art in Ordner sortieren | Ordenar en carpetas por tipo
+Downloads at the same time | Aynı anda inen dosya | Gleichzeitige Downloads | Descargas simultáneas
+Connections for each | Dosya başına bağlantı | Verbindungen pro Datei | Conexiones por archivo
+Automatic | Otomatik | Automatisch | Automático
+Automatic adds connections for as long as that makes a download faster. Some servers allow only a few, and Downspout then uses those. | Otomatik seçeneği, indirme hızlandıkça bağlantı ekler. Bazı sunucular az bağlantıya izin verir, Downspout o zaman o kadarını kullanır. | Automatisch fügt Verbindungen hinzu, solange der Download dadurch schneller wird. Manche Server erlauben nur wenige, dann nutzt Downspout diese. | Automático añade conexiones mientras la descarga sea más rápida. Algunos servidores permiten pocas, y Downspout usa entonces esas.
+Speed limit for all together | Hepsi için hız sınırı | Tempolimit für alle zusammen | Límite de velocidad para todas
+Download only in some hours | Yalnızca belirli saatlerde indir | Nur zu bestimmten Zeiten laden | Descargar solo a ciertas horas
+From | Başlangıç | Von | Desde
+Until | Bitiş | Bis | Hasta
+None | Yok | Keins | Ninguno
+Custom | Özel | Eigener Wert | Personalizado
+Connect my browsers | Tarayıcılarımı bağla | Meine Browser verbinden | Conectar mis navegadores
+No browser that Downspout knows was found. | Downspout'un tanıdığı bir tarayıcı bulunamadı. | Es wurde kein Browser gefunden, den Downspout kennt. | No se encontró ningún navegador que Downspout conozca.
+Connected: {}. The folder of the extension is open, and its address is copied. | Bağlandı: {}. Eklentinin klasörü açıldı, eklentiler sayfasının adresi kopyalandı. | Verbunden: {}. Der Ordner der Erweiterung ist offen, die Adresse der Erweiterungsseite ist kopiert. | Conectado: {}. La carpeta de la extensión está abierta y la dirección de la página de extensiones está copiada.
+One time only: paste the copied address chrome://extensions into the browser and turn on developer mode there. | Yalnızca bir kez: kopyalanan chrome://extensions adresini tarayıcıya yapıştırın ve orada geliştirici modunu açın. | Nur einmal: Fügen Sie die kopierte Adresse chrome://extensions in den Browser ein und schalten Sie dort den Entwicklermodus ein. | Solo una vez: pega en el navegador la dirección copiada chrome://extensions y activa allí el modo de desarrollador.
+Drag the folder “extension” onto that page. | “extension” klasörünü o sayfaya sürükleyin. | Ziehen Sie den Ordner „extension“ auf diese Seite. | Arrastra la carpeta «extension» a esa página.
+From then on every download of the browser comes here by itself, and its downloads page opens this window. The button of the extension turns that off. | Bundan sonra tarayıcının her indirmesi kendiliğinden buraya gelir, indirilenler sayfası da bu pencereyi açar. Eklentinin düğmesiyle kapatabilirsiniz. | Danach landet jeder Download des Browsers von selbst hier, und seine Download-Seite öffnet dieses Fenster. Mit der Schaltfläche der Erweiterung lässt sich das abschalten. | Desde entonces, cada descarga del navegador llega aquí sola y su página de descargas abre esta ventana. El botón de la extensión lo desactiva.
+The extension passes on the address, the page and the cookies of the server, so that downloads behind a login work. Cookies stay in memory and are never saved in the list. | Giriş isteyen indirmeler de çalışsın diye eklenti adresi, sayfayı ve sunucunun çerezlerini iletir. Çerezler bellekte kalır, listeye yazılmaz. | Die Erweiterung gibt die Adresse, die Seite und die Cookies des Servers weiter, damit auch Downloads mit Anmeldung gehen. Cookies bleiben im Speicher und stehen nie in der Liste. | La extensión pasa la dirección, la página y las cookies del servidor para que funcionen las descargas con inicio de sesión. Las cookies quedan en memoria y nunca se guardan en la lista.
+Find a download | İndirme ara | Download suchen | Buscar una descarga
+Pause or resume the selected | Seçileni duraklat veya sürdür | Auswahl pausieren oder fortsetzen | Pausar o reanudar la selección
+Open the file | Dosyayı aç | Datei öffnen | Abrir el archivo
+Copy the address | Adresi kopyala | Adresse kopieren | Copiar la dirección
+Add the copied address | Kopyalanan adresi ekle | Kopierte Adresse hinzufügen | Añadir la dirección copiada
+Remove from the list | Listeden kaldır | Aus der Liste entfernen | Quitar de la lista
+Select all | Tümünü seç | Alles auswählen | Seleccionar todo
+Keyboard shortcuts | Klavye kısayolları | Tastenkürzel | Atajos de teclado
+Services | Servisler | Dienste | Servicios
+Hide Downspout | Downspout'u Gizle | Downspout ausblenden | Ocultar Downspout
+Hide Others | Diğerlerini Gizle | Andere ausblenden | Ocultar otros
+Show All | Tümünü Göster | Alle einblenden | Mostrar todo
+Quit Downspout | Downspout'tan Çık | Downspout beenden | Salir de Downspout
+Add… | Ekle… | Hinzufügen… | Añadir…
+Pause or Resume | Duraklat veya Sürdür | Pausieren oder fortsetzen | Pausar o reanudar
+Pause All | Tümünü Duraklat | Alle pausieren | Pausar todo
+Resume All | Tümünü Sürdür | Alle fortsetzen | Reanudar todo
+Open File | Dosyayı Aç | Datei öffnen | Abrir archivo
+Show in Folder | Klasörde Göster | Im Ordner zeigen | Mostrar en la carpeta
+Copy Address | Adresi Kopyala | Adresse kopieren | Copiar dirección
+Remove from List… | Listeden Kaldır… | Aus der Liste entfernen… | Quitar de la lista…
+Edit | Düzen | Bearbeiten | Edición
+Undo | Geri Al | Widerrufen | Deshacer
+Redo | Yinele | Wiederholen | Rehacer
+Cut | Kes | Ausschneiden | Cortar
+Copy | Kopyala | Kopieren | Copiar
+Paste | Yapıştır | Einsetzen | Pegar
+Select All | Tümünü Seç | Alles auswählen | Seleccionar todo
+Find… | Bul… | Suchen… | Buscar…
+Window | Pencere | Fenster | Ventana
+Show or Hide the Sidebar | Kenar Çubuğunu Göster veya Gizle | Seitenleiste ein- oder ausblenden | Mostrar u ocultar la barra lateral
+Minimize | Küçült | Minimieren | Minimizar
+Zoom | Büyüt | Zoomen | Zoom
+Help | Yardım | Hilfe | Ayuda
+Keyboard Shortcuts | Klavye Kısayolları | Tastenkürzel | Atajos de teclado
+{} d {} h | {} g {} sa | {} T. {} Std. | {} d {} h
+{} h {} min | {} sa {} dk | {} Std. {} Min. | {} h {} min
+{} min {} s | {} dk {} sn | {} Min. {} Sek. | {} min {} s
+{} s | {} sn | {} Sek. | {} s
+{}/s | {}/sn | {}/s | {}/s
+{} % | %{} | {} % | {} %
+# What the engine says
+Stopped | Durduruldu | Angehalten | Detenido
+The download is not in the list any more | İndirme artık listede değil | Der Download steht nicht mehr in der Liste | La descarga ya no está en la lista
+The file on the server has changed. Start again from the beginning. | Sunucudaki dosya değişmiş. Baştan başlatın. | Die Datei auf dem Server hat sich geändert. Beginnen Sie von vorn. | El archivo del servidor ha cambiado. Empieza de nuevo.
+The server cannot continue this download. Start again from the beginning. | Sunucu bu indirmeyi sürdüremiyor. Baştan başlatın. | Der Server kann diesen Download nicht fortsetzen. Beginnen Sie von vorn. | El servidor no puede continuar esta descarga. Empieza de nuevo.
+The server does not answer | Sunucu yanıt vermiyor | Der Server antwortet nicht | El servidor no responde
+The server went silent | Sunucu sustu | Der Server sendet nichts mehr | El servidor dejó de enviar datos
+The server ended the transfer too early | Sunucu aktarımı erken bitirdi | Der Server hat die Übertragung zu früh beendet | El servidor terminó la transferencia antes de tiempo
+The transfer broke off | Aktarım koptu | Die Übertragung ist abgebrochen | La transferencia se interrumpió
+The transfer broke off: {} | Aktarım koptu: {} | Die Übertragung ist abgebrochen: {} | La transferencia se interrumpió: {}
+Could not connect to {}: {} | {} sunucusuna bağlanılamadı: {} | Keine Verbindung zu {}: {} | No se pudo conectar con {}: {}
+The server refuses access ({}). If it needs a login, start the download from the browser again. | Sunucu erişimi reddediyor ({}). Giriş gerekiyorsa indirmeyi tarayıcıdan yeniden başlatın. | Der Server verweigert den Zugriff ({}). Ist eine Anmeldung nötig, starten Sie den Download noch einmal im Browser. | El servidor deniega el acceso ({}). Si hace falta iniciar sesión, vuelve a empezar la descarga desde el navegador.
+The server does not have this file ({}) | Bu dosya sunucuda yok ({}) | Der Server hat diese Datei nicht ({}) | El servidor no tiene este archivo ({})
+The server is busy or has a problem ({}) | Sunucu meşgul ya da sorunlu ({}) | Der Server ist überlastet oder gestört ({}) | El servidor está ocupado o tiene un problema ({})
+The server answered with {} | Sunucunun yanıtı: {} | Der Server antwortete mit {} | El servidor respondió con {}
+Could not write the file: {} | Dosya yazılamadı: {} | Die Datei ließ sich nicht schreiben: {} | No se pudo escribir el archivo: {}
+Could not check the file: {} | Dosya denetlenemedi: {} | Die Datei ließ sich nicht prüfen: {} | No se pudo comprobar el archivo: {}
+Could not give the file its name: {} | Dosyaya adı verilemedi: {} | Die Datei ließ sich nicht umbenennen: {} | No se pudo poner nombre al archivo: {}
+The file is not the expected one. Its SHA-256 is {}. Start again from the beginning. | Dosya beklenen dosya değil. SHA-256 değeri: {}. Baştan başlatın. | Es ist nicht die erwartete Datei. Ihre SHA-256 ist {}. Beginnen Sie von vorn. | El archivo no es el esperado. Su SHA-256 es {}. Empieza de nuevo.
+The file needs {}, and the disk has {} left | Dosya için {} gerekiyor, diskte {} boş yer var | Die Datei braucht {}, auf dem Laufwerk sind {} frei | El archivo necesita {} y en el disco quedan {}
+Could not make the folder {}: {} | {} klasörü oluşturulamadı: {} | Der Ordner {} ließ sich nicht anlegen: {} | No se pudo crear la carpeta {}: {}
+Could not make room for the file: {} | Dosya için yer ayrılamadı: {} | Kein Platz für die Datei: {} | No se pudo reservar espacio para el archivo: {}
+Could not make {}: {} | {} oluşturulamadı: {} | {} ließ sich nicht anlegen: {} | No se pudo crear {}: {}
+Could not write {}: {} | {} yazılamadı: {} | {} ließ sich nicht schreiben: {} | No se pudo escribir {}: {}
+Could not read {}: {} | {} okunamadı: {} | {} ließ sich nicht lesen: {} | No se pudo leer {}: {}
+Could not connect {} | {} bağlanamadı | {} ließ sich nicht verbinden | No se pudo conectar {}
+Could not connect {}: {} | {} bağlanamadı: {} | {} ließ sich nicht verbinden: {} | No se pudo conectar {}: {}
+The file could not be moved to the Trash: {} | Dosya Çöp Sepeti'ne taşınamadı: {} | Die Datei ließ sich nicht in den Papierkorb legen: {} | No se pudo mover el archivo a la Papelera: {}
+The file could not be moved to the Recycle Bin: {} | Dosya Geri Dönüşüm Kutusu'na taşınamadı: {} | Die Datei ließ sich nicht in den Papierkorb legen: {} | No se pudo mover el archivo a la Papelera de reciclaje: {}
+The list of downloads was damaged and is now in {}: {} | İndirme listesi bozulmuştu, şimdi şurada: {}: {} | Die Liste der Downloads war beschädigt und liegt jetzt in {}: {} | La lista de descargas estaba dañada y ahora está en {}: {}
+This is not an address: {} | Bu bir adres değil: {} | Das ist keine Adresse: {} | Esto no es una dirección: {}
+Downspout loads http and https, not {} | Downspout http ve https indirir, {} indirmez | Downspout lädt http und https, nicht {} | Downspout descarga http y https, no {}
+A SHA-256 has 64 digits from 0 to 9 and a to f | SHA-256, 0-9 ve a-f arasında 64 haneden oluşur | Eine SHA-256 hat 64 Stellen von 0 bis 9 und a bis f | Una SHA-256 tiene 64 cifras del 0 al 9 y de la a a la f
+Move Downspout to the Applications folder first | Önce Downspout'u Uygulamalar klasörüne taşıyın | Legen Sie Downspout zuerst in den Ordner „Programme“ | Mueve primero Downspout a la carpeta Aplicaciones

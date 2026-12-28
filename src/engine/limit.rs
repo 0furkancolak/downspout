@@ -28,6 +28,10 @@ impl Limiter {
         }
     }
 
+    pub fn is_on(&self) -> bool {
+        self.state.lock().unwrap().rate != 0
+    }
+
     /// Waits until this many bytes that have just arrived fit the limit.
     pub async fn pay(&self, bytes: usize) {
         let until = {

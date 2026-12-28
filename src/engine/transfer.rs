@@ -42,6 +42,18 @@ const TRIES: u32 = 20;
 /// For a connection that has others beside it. Many servers allow only a few.
 const TRIES_BESIDE_OTHERS: u32 = 2;
 
+/// Without a chosen number a download begins with this many, and gets more for as long as that makes it faster.
+const CONNECTIONS_AT_FIRST: usize = 8;
+
+/// Many servers shut out whoever opens more.
+pub const MOST_CONNECTIONS: usize = 32;
+
+/// Long enough for new connections to reach their speed.
+const GROWTH_STEP: Duration = Duration::from_millis(1500);
+
+/// Twice the connections have to bring at least this much, or they only burden the server.
+const WORTH_GROWING: f64 = 1.1;
+
 /// The end of a file whose size the server does not say.
 const UNKNOWN_END: u64 = u64::MAX;
 
@@ -363,14 +375,20 @@ pub struct Transfer {
     pub size: Option<u64>,
     pub validator: Option<String>,
     pub is_resumable: bool,
-    pub connections: usize,
+    /// None finds out how many are worth it.
+    pub connections: Option<usize>,
 }
 
 impl Transfer {
     /// Until every byte is on the disk. `first` is the answer that already began, for the first part.
     pub async fn run(self, mut first: Option<Response>) -> Result<(), Failure> {
         let transfer = Arc::new(self);
-        let wanted = if transfer.is_resumable { transfer.connections.max(1) } else { 1 };
+        let mut wanted = match transfer.connections {
+            _ if !transfer.is_resumable => 1,
+            Some(connections) => connections.max(1),
+            None => CONNECTIONS_AT_FIRST,
+        };
+        let mut grows = transfer.is_resumable && transfer.connections.is_none();
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
@@ -380,11 +398,34 @@ impl Transfer {
                 workers.spawn(Arc::clone(&transfer).work(index, first.take()));
             }
             let mut failure = None;
-            while let Some(ended) = workers.join_next().await {
+            let (mut measured, mut speed) = ((Instant::now(), before), 0.);
+            loop {
+                let ended = tokio::select! {
+                    ended = workers.join_next() => ended,
+                    () = tokio::time::sleep_until(measured.0 + GROWTH_STEP), if grows => {
+                        let now = (Instant::now(), transfer.live.received());
+                        let new = now.1.saturating_sub(measured.1) as f64 / (now.0 - measured.0).as_secs_f64();
+                        // With a speed limit there is nothing to win.
+                        grows = new > speed * WORTH_GROWING && wanted < MOST_CONNECTIONS && !transfer.limiter.is_on();
+                        (measured, speed) = (now, new);
+                        if grows {
+                            for _ in 0..wanted {
+                                let Some(index) = transfer.live.take() else { break };
+                                workers.spawn(Arc::clone(&transfer).work(index, None));
+                            }
+                            wanted *= 2;
+                        }
+                        continue;
+                    }
+                };
+                let Some(ended) = ended else { break };
                 match ended {
                     Ok(Ok(())) => {}
-                    // The others take over what it left.
-                    Ok(Err(error @ (Failure::Passing(..) | Failure::NoRanges))) => failure = Some(error),
+                    // The others take over what it left. A server that turns one away wants no more of them.
+                    Ok(Err(error @ (Failure::Passing(..) | Failure::NoRanges))) => {
+                        failure = Some(error);
+                        grows = false;
+                    }
                     Ok(Err(error)) => {
                         // Dropping the rest would lose what waits in memory.
                         transfer.cancel.cancel();

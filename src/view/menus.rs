@@ -5,7 +5,8 @@ use gpui_kit::{
     *,
 };
 
-use super::settings::{open_settings, open_shortcuts};
+use super::settings::{open_browsers, open_settings, open_shortcuts};
+use crate::language::t;
 
 actions!(
     downspout,
@@ -24,6 +25,7 @@ actions!(
         FindDownload,
         PasteAddress,
         ToggleSidebar,
+        ConnectBrowser,
         OpenSettings,
         ShowShortcuts,
         HideDownspout,
@@ -109,6 +111,7 @@ pub fn init(cx: &mut App) {
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
     }
     cx.on_action(|_: &OpenSettings, cx| in_front_window(cx, open_settings));
+    cx.on_action(|_: &ConnectBrowser, cx| in_front_window(cx, open_browsers));
     cx.on_action(|_: &ShowShortcuts, cx| in_front_window(cx, open_shortcuts));
     cx.on_action(|_: &Minimize, cx| in_front_window(cx, |window, _| window.minimize_window()));
     cx.on_action(|_: &Zoom, cx| in_front_window(cx, |window, _| window.zoom_window()));
@@ -122,50 +125,50 @@ fn in_front_window(cx: &mut App, act: fn(&mut Window, &mut App)) {
     cx.defer(move |cx| _ = window.update(cx, |_, window, cx| act(window, cx)));
 }
 
-fn menus() -> [Menu; 5] {
+pub fn menus() -> [Menu; 5] {
     [
         Menu::new("Downspout").items([
-            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action(t("Settings…"), OpenSettings),
             MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(t("Services"), SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Hide Downspout", HideDownspout),
-            MenuItem::action("Hide Others", HideOthers),
-            MenuItem::action("Show All", ShowAll),
+            MenuItem::action(t("Hide Downspout"), HideDownspout),
+            MenuItem::action(t("Hide Others"), HideOthers),
+            MenuItem::action(t("Show All"), ShowAll),
             MenuItem::separator(),
-            MenuItem::action("Quit Downspout", Quit),
+            MenuItem::action(t("Quit Downspout"), Quit),
         ]),
-        Menu::new("Downloads").items([
-            MenuItem::action("Add…", AddDownload),
+        Menu::new(t("Downloads")).items([
+            MenuItem::action(t("Add…"), AddDownload),
             MenuItem::separator(),
-            MenuItem::action("Pause or Resume", PauseOrResume),
-            MenuItem::action("Pause All", PauseAll),
-            MenuItem::action("Resume All", ResumeAll),
+            MenuItem::action(t("Pause or Resume"), PauseOrResume),
+            MenuItem::action(t("Pause All"), PauseAll),
+            MenuItem::action(t("Resume All"), ResumeAll),
             MenuItem::separator(),
-            MenuItem::action("Open File", OpenFile),
-            MenuItem::action("Show in Folder", ShowInFolder),
-            MenuItem::action("Copy Address", CopyAddress),
+            MenuItem::action(t("Open File"), OpenFile),
+            MenuItem::action(t("Show in Folder"), ShowInFolder),
+            MenuItem::action(t("Copy Address"), CopyAddress),
             MenuItem::separator(),
-            MenuItem::action("Remove from List…", RemoveSelected),
+            MenuItem::action(t("Remove from List…"), RemoveSelected),
         ]),
-        Menu::new("Edit").items([
-            MenuItem::os_action("Undo", Undo, OsAction::Undo),
-            MenuItem::os_action("Redo", Redo, OsAction::Redo),
+        Menu::new(t("Edit")).items([
+            MenuItem::os_action(t("Undo"), Undo, OsAction::Undo),
+            MenuItem::os_action(t("Redo"), Redo, OsAction::Redo),
             MenuItem::separator(),
-            MenuItem::os_action("Cut", Cut, OsAction::Cut),
-            MenuItem::os_action("Copy", Copy, OsAction::Copy),
-            MenuItem::os_action("Paste", Paste, OsAction::Paste),
-            MenuItem::os_action("Select All", SelectAll, OsAction::SelectAll),
+            MenuItem::os_action(t("Cut"), Cut, OsAction::Cut),
+            MenuItem::os_action(t("Copy"), Copy, OsAction::Copy),
+            MenuItem::os_action(t("Paste"), Paste, OsAction::Paste),
+            MenuItem::os_action(t("Select All"), SelectAll, OsAction::SelectAll),
             MenuItem::separator(),
-            MenuItem::action("Find…", FindDownload),
+            MenuItem::action(t("Find…"), FindDownload),
         ]),
-        Menu::new("Window").items([
-            MenuItem::action("Show or Hide the Sidebar", ToggleSidebar),
+        Menu::new(t("Window")).items([
+            MenuItem::action(t("Show or Hide the Sidebar"), ToggleSidebar),
             MenuItem::separator(),
-            MenuItem::action("Minimize", Minimize),
-            MenuItem::action("Zoom", Zoom),
+            MenuItem::action(t("Minimize"), Minimize),
+            MenuItem::action(t("Zoom"), Zoom),
         ]),
-        Menu::new("Help").items([MenuItem::action("Keyboard Shortcuts", ShowShortcuts)]),
+        Menu::new(t("Help")).items([MenuItem::action(t("Keyboard Shortcuts"), ShowShortcuts)]),
     ]
 }
 

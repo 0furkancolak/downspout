@@ -13,7 +13,9 @@ use gpui_kit::{
 
 use crate::{
     engine::{Shown, State, name::Category},
-    format, theme,
+    format,
+    language::{t, tf},
+    theme,
 };
 
 pub fn message(title: impl Into<SharedString>, detail: impl Into<SharedString>, cx: &App) -> Div {
@@ -35,7 +37,7 @@ pub fn message(title: impl Into<SharedString>, detail: impl Into<SharedString>, 
 }
 
 pub fn dialog_button(id: &'static str, label: &'static str) -> DialogFooter {
-    let button = Button::new(id).primary().label(label);
+    let button = Button::new(id).primary().label(t(label));
     // The action fills what is around it, and that is only as wide as the button.
     DialogFooter::new().child(div().flex_none().child(DialogAction::new().child(button)))
 }
@@ -55,26 +57,26 @@ pub fn category_icon(category: Category) -> IconName {
 /// What a row says about its state, in as few words as possible.
 pub fn state_text(shown: &Shown, is_outside_hours: bool) -> String {
     match shown.download.state {
-        State::Queued if is_outside_hours => "Waits for its hours".into(),
-        State::Queued => "Waiting".into(),
+        State::Queued if is_outside_hours => t("Waits for its hours").into(),
+        State::Queued => t("Waiting").into(),
         State::Downloading => match shown.progress() {
             Some(progress) => percent(progress),
             None if shown.received > 0 => format::bytes(shown.received),
-            None => "Connecting".into(),
+            None => t("Connecting").into(),
         },
-        State::Checking => "Checking".into(),
+        State::Checking => t("Checking").into(),
         State::Paused => match shown.progress().filter(|_| shown.received > 0) {
-            Some(progress) => format!("Paused, {}", percent(progress)),
-            None => "Paused".into(),
+            Some(progress) => tf("Paused, {}", &[&percent(progress)]),
+            None => t("Paused").into(),
         },
-        State::Finished => "Finished".into(),
-        State::Failed => "Failed".into(),
+        State::Finished => t("Finished").into(),
+        State::Failed => t("Failed").into(),
     }
 }
 
 /// Never 100 % while something is missing.
 fn percent(progress: f32) -> String {
-    format!("{} %", (progress * 100.) as u32)
+    tf("{} %", &[&((progress * 100.) as u32)])
 }
 
 pub fn state_color(state: State, cx: &App) -> Hsla {

@@ -4,6 +4,7 @@ pub mod engine;
 pub mod files;
 pub mod format;
 pub mod inbox;
+pub mod language;
 pub mod platform;
 pub mod runtime;
 pub mod settings;

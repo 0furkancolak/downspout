@@ -137,7 +137,7 @@ pub struct Rules {
     pub folder: PathBuf,
     pub sorts_into_folders: bool,
     pub running: usize,
-    pub connections: usize,
+    pub connections: Option<usize>,
     /// Bytes in a second. Zero is no limit.
     pub rate: u64,
     /// Minutes since midnight: downloads run from the first until the second.
@@ -648,7 +648,7 @@ impl Engine {
             let mut list = self.list();
             let usual = list.rules.connections;
             let entry = list.entry(id).ok_or_else(gone)?;
-            let connections = entry.download.connections.unwrap_or(usual);
+            let connections = entry.download.connections.or(usual);
             (entry.download.clone(), entry.secrets.clone(), connections)
         };
         let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
