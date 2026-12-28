@@ -16,5 +16,68 @@
   },
   "missing": {
     "message": "Uygulama bulunamadı. Downspout'u açıp Ayarlar, Tarayıcılar, Tarayıcılarımı bağla yolunu izleyin."
+  },
+  "load": {
+    "message": "İndir"
+  },
+  "buttonOnVideos": {
+    "message": "Videoların üstünde düğme"
+  },
+  "video": {
+    "message": "Bu sayfadaki video"
+  },
+  "asking": {
+    "message": "Kaliteler aranıyor…"
+  },
+  "choose": {
+    "message": "Kalite seç"
+  },
+  "best": {
+    "message": "En iyi"
+  },
+  "sound": {
+    "message": "Yalnızca ses"
+  },
+  "needsFfmpeg": {
+    "message": "Daha yüksek kaliteler için ffmpeg gerekir. Downspout'ta Ayarlar, Videolar bölümüne bakın."
+  },
+  "played": {
+    "message": "Bu sayfada oynatılanlar"
+  },
+  "stream": {
+    "message": "Yayın"
+  },
+  "files": {
+    "message": "Bu sayfadaki dosyalar"
+  },
+  "all": {
+    "message": "Tümünü seç"
+  },
+  "added": {
+    "message": "Eklendi"
+  },
+  "videos": {
+    "message": "Videolar"
+  },
+  "music": {
+    "message": "Müzik"
+  },
+  "documents": {
+    "message": "Belgeler"
+  },
+  "programs": {
+    "message": "Programlar"
+  },
+  "archives": {
+    "message": "Arşivler"
+  },
+  "pictures": {
+    "message": "Resimler"
+  },
+  "others": {
+    "message": "Diğer"
+  },
+  "loadSome": {
+    "message": "Seçilen $1 dosyayı indir"
   }
 }

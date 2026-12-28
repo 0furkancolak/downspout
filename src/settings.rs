@@ -34,6 +34,8 @@ pub struct Settings {
     pub until: u16,
     /// The person connected the browsers once, so every start says to them where the program is now.
     pub is_connected: bool,
+    /// The panel below the list also has what only few want to know.
+    pub shows_more: bool,
 }
 
 impl Settings {
@@ -71,6 +73,7 @@ impl Default for Settings {
             from: 60,
             until: 7 * 60,
             is_connected: false,
+            shows_more: false,
         }
     }
 }

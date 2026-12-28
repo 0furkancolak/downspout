@@ -12,10 +12,11 @@ use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
 
 use crate::{
-    engine::parse_address,
+    engine::{parse_address, video},
     files,
     inbox::{self, Letter},
-    platform,
+    language::{self, say},
+    platform, settings,
 };
 
 const HOST: &str = "app.downspout.host";
@@ -27,13 +28,14 @@ const FIREFOX_ID: &str = "extension@downspout.local";
 /// Browsers allow more, but one address never needs it.
 const LONGEST_MESSAGE: u32 = 256 * 1024;
 
-const EXTENSION: [(&str, &[u8]); 12] = [
+const EXTENSION: [(&str, &[u8]); 13] = [
     ("manifest.json", include_bytes!("../extension/manifest.json")),
     ("_locales/en/messages.json", include_bytes!("../extension/_locales/en/messages.json")),
     ("_locales/tr/messages.json", include_bytes!("../extension/_locales/tr/messages.json")),
     ("_locales/de/messages.json", include_bytes!("../extension/_locales/de/messages.json")),
     ("_locales/es/messages.json", include_bytes!("../extension/_locales/es/messages.json")),
     ("background.js", include_bytes!("../extension/background.js")),
+    ("button.js", include_bytes!("../extension/button.js")),
     ("popup.html", include_bytes!("../extension/popup.html")),
     ("popup.js", include_bytes!("../extension/popup.js")),
     ("icon-16.png", include_bytes!("../extension/icon-16.png")),
@@ -190,10 +192,11 @@ fn manifest(browser: &Browser, program: &Path) -> String {
 
 /// Talks to the browser until it closes the pipe.
 pub fn serve(data_folder: &Path) -> Result<()> {
+    language::choose(settings::load(data_folder).language.as_deref());
     let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
     while let Some(message) = read_message(&mut input)? {
         let answer = answer(&message, data_folder)
-            .unwrap_or_else(|error| json!({ "ok": false, "error": format!("{error:#}") }));
+            .unwrap_or_else(|error| json!({ "ok": false, "error": say(&format!("{error:#}")) }));
         write_message(&mut output, &answer)?;
     }
     Ok(())
@@ -202,7 +205,14 @@ pub fn serve(data_folder: &Path) -> Result<()> {
 fn answer(message: &[u8], data_folder: &Path) -> Result<Value> {
     let message: Value = serde_json::from_slice(message).context("The message could not be read")?;
     if message["kind"] == "hello" {
-        return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }));
+        let has_videos = video::find("yt-dlp").is_some();
+        return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "hasVideos": has_videos }));
+    }
+    if message["kind"] == "offer" {
+        let url = parse_address(message["url"].as_str().unwrap_or_default())?;
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let offer = runtime.block_on(video::offer(url.as_str(), message["page"].as_str()))?;
+        return Ok(json!({ "ok": true, "offer": offer }));
     }
     let letter: Letter = serde_json::from_value(message).context("The message is not known")?;
     if let Letter::Add { url, .. } = &letter {

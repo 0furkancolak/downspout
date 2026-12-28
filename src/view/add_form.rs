@@ -20,7 +20,10 @@ use super::{
     workspace::Workspace,
 };
 use crate::{
-    engine::{Engine, Wish, addresses, name, next_time},
+    engine::{
+        Engine, Wish, addresses, name, next_time,
+        video::{self, Quality},
+    },
     language::{say, t, tf},
     settings::Settings,
 };
@@ -39,6 +42,8 @@ pub struct AddForm {
     sha256: Entity<InputState>,
     /// None follows the settings.
     folder: Option<PathBuf>,
+    /// For addresses of pages that play videos.
+    quality: Quality,
     start: Start,
     /// Minutes since midnight.
     minute: u16,
@@ -99,6 +104,7 @@ impl AddForm {
             sha256: cx
                 .new(|cx| InputState::new(window, cx).placeholder(t("Checked at the end, if you have one"))),
             folder: None,
+            quality: Quality::Best,
             start: Start::Now,
             // When lines are empty and power is cheap.
             minute: 2 * 60,
@@ -121,6 +127,7 @@ impl AddForm {
         for url in &self.found {
             let wish = Wish {
                 url: url.clone(),
+                video: is_video(url).then_some(self.quality),
                 name: name.clone(),
                 sha256: sha256.clone(),
                 folder: self.folder.clone(),
@@ -152,6 +159,10 @@ impl AddForm {
         })
         .detach();
     }
+}
+
+fn is_video(address: &str) -> bool {
+    crate::engine::parse_address(address).is_ok_and(|url| video::is_video_page(&url))
 }
 
 /// What a menu of the form does with the choice.
@@ -217,6 +228,21 @@ impl Render for AddForm {
                         .child(Input::new(&self.sha256).id("sha256").aria_label("SHA-256")),
                 )
             });
+        let form = form.when(self.found.iter().any(|address| is_video(address)), |form| {
+            let mut choices = vec![(Quality::Best, t("Best").to_owned())];
+            choices.extend(
+                [2160, 1440, 1080, 720, 480, 360]
+                    .map(|height| (Quality::Height(height), format!("{height}p"))),
+            );
+            choices.push((Quality::Audio, t("Only the sound").to_owned()));
+            let choose = set(cx, |form: &mut Self, quality| form.quality = quality);
+            form.child(field().label(t("Quality")).child(h_flex().child(choice_menu(
+                "quality",
+                choices,
+                self.quality,
+                choose,
+            ))))
+        });
         let start = h_flex().gap_2().child(self.render_start(cx)).when(self.start == Start::AtTime, |this| {
             let hours = (0..24).map(|hour| (hour, format!("{hour:02}"))).collect();
             let minutes = (0..60).step_by(5).map(|minute| (minute, format!("{minute:02}"))).collect();

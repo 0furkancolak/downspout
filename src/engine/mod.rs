@@ -41,6 +41,13 @@ const SPEEDS_AVERAGED: usize = 6;
 /// How often a running download notes on the disk how far it is.
 const CHECKPOINT: Duration = Duration::from_secs(5);
 
+/// Before a note the disk has to write everything that waits in memory, and all connections wait for that. With this
+/// much it takes a moment.
+const LITTLE_TO_WRITE: u64 = 64_000_000;
+
+/// More than that waits until here. Every five seconds, it made a download of 4 GB on Windows take three times as long.
+const LATEST_CHECKPOINT: Duration = Duration::from_secs(60);
+
 /// Left alone on the disk, because systems get into trouble without any room.
 const SPARE: u64 = 100_000_000;
 
@@ -821,10 +828,10 @@ impl Engine {
     fn forget_file(&self, id: u64) {
         let mut list = self.list();
         let Some(entry) = list.entry(id) else { return };
-        if !entry.download.parts.is_empty() {
-            if let Some(file) = entry.download.partial_file() {
-                delete_partial(&file);
-            }
+        if !entry.download.parts.is_empty()
+            && let Some(file) = entry.download.partial_file()
+        {
+            delete_partial(&file);
         }
         entry.download.forget_progress();
     }
@@ -881,10 +888,14 @@ impl Engine {
         };
         // Beside the transfer, because a disk can take seconds to say that everything is written.
         let notes = async {
+            let mut last = (Instant::now(), live.received());
             loop {
                 sleep(CHECKPOINT).await;
-                if is_resumable {
+                let is_little = live.received().saturating_sub(last.1) <= LITTLE_TO_WRITE;
+                if is_resumable && (is_little || last.0.elapsed() >= LATEST_CHECKPOINT) {
+                    last.1 = live.received();
                     self.note_progress(id, &file, live).await;
+                    last.0 = Instant::now();
                 }
             }
         };

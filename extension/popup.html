@@ -3,12 +3,47 @@
   <meta charset="utf-8" />
   <title>Downspout</title>
   <style>
-    body { width: 280px; margin: 0; padding: 16px; background: #121212; color: #f2f2f2; font: 14px system-ui; }
-    label { display: flex; gap: 10px; align-items: center; }
-    p { margin: 12px 0 0; color: #9a9a9a; font-size: 12px; line-height: 1.5; }
-    input { accent-color: #8ab8f5; }
+    * { box-sizing: border-box; }
+    body { width: 380px; max-height: 590px; margin: 0; padding: 14px; background: #121212; color: #f2f2f2;
+      font: 13px system-ui; overflow-y: auto; }
+    [hidden] { display: none !important; }
+    label { display: flex; gap: 8px; align-items: center; }
+    h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; }
+    section { margin-top: 14px; padding-top: 14px; border-top: 1px solid #2a2a2a; }
+    p { margin: 8px 0 0; color: #9a9a9a; font-size: 12px; line-height: 1.45; }
+    p.problem { color: #ff8a80; }
+    input { accent-color: #8ab8f5; margin: 0; flex: none; }
+    button { font: inherit; color: inherit; background: #242424; border: 1px solid #3a3a3a; border-radius: 6px;
+      padding: 5px 10px; cursor: pointer; }
+    button:hover { background: #303030; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    button.main, button[aria-pressed="true"] { background: #8ab8f5; border-color: #8ab8f5; color: #121212; }
+    :focus-visible { outline: 2px solid #8ab8f5; outline-offset: 1px; }
+    .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+    .row { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+    .row > .name, .row > label { flex: 1; min-width: 0; }
+    .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    small { color: #9a9a9a; flex: none; }
+    #files { max-height: 180px; overflow-y: auto; margin: 8px 0; }
   </style>
   <label><input type="checkbox" id="catches" /> <span id="send"></span></label>
-  <p id="state"></p>
+  <label style="margin-top: 8px"><input type="checkbox" id="button" /> <span id="buttonLabel"></span></label>
+  <p id="state" role="status"></p>
+  <section id="video" hidden>
+    <h2 id="videoTitle" class="name"></h2>
+    <div class="choices" id="qualities"></div>
+    <p id="videoState" role="status"></p>
+  </section>
+  <section id="media" hidden>
+    <h2 id="mediaTitle"></h2>
+    <div id="played"></div>
+  </section>
+  <section id="links" hidden>
+    <h2 id="linksTitle"></h2>
+    <div class="choices" id="kinds"></div>
+    <div id="files"></div>
+    <div class="row"><label><input type="checkbox" id="all" /> <span id="allLabel"></span></label>
+      <button class="main" id="load"></button></div>
+  </section>
   <script src="popup.js"></script>
 </html>

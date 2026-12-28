@@ -202,3 +202,38 @@ This is not an address: {} | Bu bir adres değil: {} | Das ist keine Adresse: {}
 Downspout loads http and https, not {} | Downspout http ve https indirir, {} indirmez | Downspout lädt http und https, nicht {} | Downspout descarga http y https, no {}
 A SHA-256 has 64 digits from 0 to 9 and a to f | SHA-256, 0-9 ve a-f arasında 64 haneden oluşur | Eine SHA-256 hat 64 Stellen von 0 bis 9 und a bis f | Una SHA-256 tiene 64 cifras del 0 al 9 y de la a a la f
 Move Downspout to the Applications folder first | Önce Downspout'u Uygulamalar klasörüne taşıyın | Legen Sie Downspout zuerst in den Ordner „Programme“ | Mueve primero Downspout a la carpeta Aplicaciones
+Videos | Videolar | Videos | Vídeos
+Quality | Kalite | Qualität | Calidad
+Best | En iyi | Beste | La mejor
+Only the sound | Yalnızca ses | Nur der Ton | Solo el sonido
+Found | Var | Gefunden | Encontrado
+Missing | Eksik | Fehlt | Falta
+Installing… | Kuruluyor… | Wird installiert… | Instalando…
+Install what is missing | Eksikleri kur | Fehlendes installieren | Instalar lo que falta
+Copy the command | Komutu kopyala | Befehl kopieren | Copiar el comando
+Finds the video of a page and its qualities | Sayfadaki videoyu ve kalitelerini bulur | Findet das Video einer Seite und seine Qualitäten | Encuentra el vídeo de una página y sus calidades
+Joins picture and sound, for the highest qualities | En yüksek kaliteler için görüntüyle sesi birleştirir | Fügt Bild und Ton zusammen, für die höchsten Qualitäten | Une imagen y sonido, para las calidades más altas
+YouTube asks for it | YouTube için gerekir | YouTube verlangt es | YouTube lo necesita
+Downspout loads the video of a page in the quality you choose. Free programs that others make do the part that differs from page to page. | Downspout, sayfadaki videoyu seçtiğiniz kalitede indirir. Siteden siteye değişen kısmı, başkalarının geliştirdiği ücretsiz programlar yapar. | Downspout lädt das Video einer Seite in der Qualität, die Sie wählen. Was von Seite zu Seite anders ist, erledigen freie Programme von anderen. | Downspout descarga el vídeo de una página en la calidad que elijas. De lo que cambia de una página a otra se encargan programas libres hechos por otros.
+Load only what you may: your own videos, free ones, or those whose owner and page allow it. Videos with copy protection do not work. | Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri. Kopya korumalı videolar inmez. | Laden Sie nur, was Sie dürfen: eigene Videos, freie oder solche, deren Inhaber und Seite es erlauben. Videos mit Kopierschutz gehen nicht. | Descarga solo lo que puedas: tus vídeos, los libres o los que su dueño y la página permitan. Los vídeos con protección anticopia no funcionan.
+More details | Daha fazla ayrıntı | Mehr Details | Más detalles
+Less | Daha az | Weniger | Menos
+Average speed | Ortalama hız | Tempo im Mittel | Velocidad media
+Highest speed | En yüksek hız | Höchstes Tempo | Velocidad máxima
+Time so far | Geçen süre | Bisherige Zeit | Tiempo transcurrido
+Taken on the disk | Diskte ayrılan yer | Auf dem Laufwerk belegt | Ocupado en el disco
+Server | Sunucu | Server | Servidor
+Server software | Sunucu yazılımı | Software des Servers | Software del servidor
+Answer time | Yanıt süresi | Antwortzeit | Tiempo de respuesta
+Connections at most | En çok bağlantı | Verbindungen höchstens | Conexiones como máximo
+Requests | İstekler | Anfragen | Peticiones
+Trouble | Aksaklıklar | Störungen | Incidencias
+{} slow replaced, {} silent taken over, {} broken off | {} yavaş yenilendi, {} sessiz devralındı, {} koptu | {} langsame ersetzt, {} stille übernommen, {} abgebrochen | {} lentas sustituidas, {} mudas relevadas, {} interrumpidas
+Each connection: its place in the file and its speed | Her bağlantı: dosyadaki yeri ve hızı | Jede Verbindung: ihre Stelle in der Datei und ihr Tempo | Cada conexión: su lugar en el archivo y su velocidad
+The disk is full. Make room, and then resume the download. | Disk dolu. Yer açın, sonra indirmeyi sürdürün. | Das Laufwerk ist voll. Schaffen Sie Platz und setzen Sie den Download dann fort. | El disco está lleno. Libera espacio y reanuda la descarga.
+Videos from pages need yt-dlp. Install it in Settings, Videos. | Sayfalardaki videolar için yt-dlp gerekir. Ayarlar, Videolar bölümünden kurun. | Videos von Seiten brauchen yt-dlp. Installieren Sie es unter Einstellungen, Videos. | Los vídeos de páginas necesitan yt-dlp. Instálalo en Ajustes, Vídeos.
+The page did not say in time which video it has | Sayfa, videosunu zamanında bildirmedi | Die Seite hat nicht rechtzeitig gesagt, welches Video sie hat | La página no indicó a tiempo qué vídeo tiene
+No video could be loaded from this page: {} | Bu sayfadan video alınamadı: {} | Von dieser Seite ließ sich kein Video laden: {} | No se pudo obtener ningún vídeo de esta página: {}
+The video could not be loaded: {} | Video indirilemedi: {} | Das Video ließ sich nicht laden: {} | No se pudo descargar el vídeo: {}
+The installation did not work: {} | Kurulum başarısız oldu: {} | Die Installation hat nicht geklappt: {} | La instalación no funcionó: {}
+This computer has nothing that could install it | Bu bilgisayarda onu kurabilecek bir araç yok | Auf diesem Rechner gibt es nichts, was es installieren könnte | Este ordenador no tiene nada con que instalarlo

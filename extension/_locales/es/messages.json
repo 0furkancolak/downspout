@@ -16,5 +16,68 @@
   },
   "missing": {
     "message": "No se encontró la app. Abre Downspout y elige Ajustes, Navegadores, Conectar mis navegadores."
+  },
+  "load": {
+    "message": "Descargar"
+  },
+  "buttonOnVideos": {
+    "message": "Botón sobre los vídeos"
+  },
+  "video": {
+    "message": "Vídeo de esta página"
+  },
+  "asking": {
+    "message": "Buscando las calidades…"
+  },
+  "choose": {
+    "message": "Elegir calidad"
+  },
+  "best": {
+    "message": "La mejor"
+  },
+  "sound": {
+    "message": "Solo el sonido"
+  },
+  "needsFfmpeg": {
+    "message": "Las calidades más altas necesitan ffmpeg. Mira Ajustes, Vídeos en Downspout."
+  },
+  "played": {
+    "message": "Reproducido en esta página"
+  },
+  "stream": {
+    "message": "Transmisión"
+  },
+  "files": {
+    "message": "Archivos de esta página"
+  },
+  "all": {
+    "message": "Seleccionar todo"
+  },
+  "added": {
+    "message": "Añadido"
+  },
+  "videos": {
+    "message": "Vídeos"
+  },
+  "music": {
+    "message": "Música"
+  },
+  "documents": {
+    "message": "Documentos"
+  },
+  "programs": {
+    "message": "Programas"
+  },
+  "archives": {
+    "message": "Comprimidos"
+  },
+  "pictures": {
+    "message": "Imágenes"
+  },
+  "others": {
+    "message": "Otros"
+  },
+  "loadSome": {
+    "message": "Descargar $1 seleccionados"
   }
 }

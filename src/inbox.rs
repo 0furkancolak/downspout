@@ -11,7 +11,10 @@ use std::{
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::{engine::Wish, files, platform};
+use crate::{
+    engine::{Wish, video::Quality},
+    files, platform,
+};
 
 /// Nobody needs more for one address, and the browser is not trusted to be brief.
 const LARGEST: u64 = 256 * 1024;
@@ -28,6 +31,9 @@ pub enum Letter {
         page: Option<String>,
         #[serde(default)]
         name: Option<String>,
+        /// Set for a video that a page plays in pieces.
+        #[serde(default)]
+        video: Option<Quality>,
         #[serde(default)]
         cookie: Option<String>,
         #[serde(default)]
@@ -37,18 +43,19 @@ pub enum Letter {
 
 impl Letter {
     pub fn add(url: String) -> Self {
-        Self::Add { url, page: None, name: None, cookie: None, user_agent: None }
+        Self::Add { url, page: None, name: None, video: None, cookie: None, user_agent: None }
     }
 
     pub fn into_wish(self) -> Option<Wish> {
         match self {
             Self::Show => None,
-            Self::Add { url, page, name, cookie, user_agent } => {
+            Self::Add { url, page, name, video, cookie, user_agent } => {
                 let filled = |text: Option<String>| text.filter(|text| !text.is_empty());
                 Some(Wish {
                     url,
                     page: filled(page),
                     name: filled(name),
+                    video,
                     cookie: filled(cookie),
                     user_agent: filled(user_agent),
                     ..Wish::default()

@@ -118,6 +118,49 @@ fn folders() -> Vec<PathBuf> {
     folders
 }
 
+/// What somebody without the button types into a terminal.
+pub const BY_HAND: &str = if cfg!(windows) {
+    "winget install --id yt-dlp.yt-dlp --exact"
+} else if cfg!(target_os = "macos") {
+    "brew install yt-dlp ffmpeg deno"
+} else {
+    "pipx install \"yt-dlp[default]\""
+};
+
+/// The program of the system that installs others. Linux has too many, and most ask for a password.
+pub fn installer() -> Option<PathBuf> {
+    match std::env::consts::OS {
+        "windows" => find("winget").or_else(|| {
+            let file = platform::home().join(r"AppData\Local\Microsoft\WindowsApps\winget.exe");
+            // It is an alias, which does not count as a file.
+            std::fs::symlink_metadata(&file).is_ok().then_some(file)
+        }),
+        "macos" => find("brew"),
+        _ => None,
+    }
+}
+
+/// Lets the system install yt-dlp, and with it ffmpeg and Deno, which it needs for some pages.
+pub fn install() -> Result<()> {
+    let program = installer().context("This computer has nothing that could install it")?;
+    let mut command = std::process::Command::new(program);
+    command.args(BY_HAND.split(' ').skip(1)).stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt as _;
+        command
+            .args(["--accept-source-agreements", "--accept-package-agreements"])
+            .creation_flags(0x0800_0000);
+    }
+    let output = command.output().context("Could not start the installation")?;
+    // winget also fails when everything is there and new.
+    if find("yt-dlp").is_none() {
+        let said = if output.stderr.is_empty() { &output.stdout } else { &output.stderr };
+        bail!("The installation did not work: {}", complaint(said));
+    }
+    Ok(())
+}
+
 pub fn find(program: &str) -> Option<PathBuf> {
     let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
     folders().into_iter().map(|folder| folder.join(&name)).find(|file| file.is_file())

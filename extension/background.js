@@ -57,13 +57,14 @@ api.tabs.onUpdated.addListener(async (tabId, change, tab) => {
 });
 
 /** Resolves when the app has the address, and rejects when there is no app. */
-async function send(url, { page, name } = {}) {
+async function send(url, { page, name, video } = {}) {
   const answer = await api.runtime.sendNativeMessage(HOST, {
     kind: "add",
     url,
     page: /^https?:/.test(page ?? "") ? page : null,
     name: name || null,
-    cookie: await cookiesFor(url),
+    video: video ?? null,
+    cookie: video ? "" : await cookiesFor(url),
     userAgent: navigator.userAgent,
   });
   if (!answer?.ok) throw new Error(answer?.error ?? "Downspout did not answer");
@@ -116,4 +117,94 @@ api.downloads.onCreated.addListener(async (item) => {
   } catch {
     // It was done already. Then there are two files, which is better than none.
   }
+});
+
+// What the pages play. Kept in memory for each tab until it goes to another page.
+
+const MOST_FOUND = 40;
+/** Clicks and other small sounds of a page. */
+const SMALLEST = 100_000;
+const session = api.storage.session;
+const keyOf = (tabId) => `found-${tabId}`;
+
+/** One after the other, so that two answers at the same time do not write over each other. */
+let turn = Promise.resolve();
+function inTurn(work) {
+  turn = turn.then(work).catch((error) => console.warn("Downspout:", error));
+  return turn;
+}
+
+function classify(url, type) {
+  // The pieces of its videos cannot be used alone. Its pages are asked as a whole.
+  if (url.hostname.endsWith(".googlevideo.com")) return null;
+  const path = url.pathname.toLowerCase();
+  if (/mpegurl|dash\+xml/.test(type) || /\.(m3u8|mpd)$/.test(path)) return "stream";
+  if (/mp2t|iso\.segment/.test(type) || /\.(ts|m4s|cmf[av])$/.test(path)) return null;
+  if (type.startsWith("video/")) return "video";
+  if (type.startsWith("audio/")) return "audio";
+  return null;
+}
+
+api.webRequest.onResponseStarted.addListener(
+  (details) => {
+    if (details.tabId < 0 || details.statusCode >= 400) return;
+    const header = (name) =>
+      details.responseHeaders?.find((header) => header.name.toLowerCase() === name)?.value ?? "";
+    const kind = classify(new URL(details.url), header("content-type").toLowerCase());
+    if (!kind) return;
+    const size = Number(/\/(\d+)$/.exec(header("content-range"))?.[1] ?? header("content-length")) || null;
+    if (kind !== "stream" && size !== null && size < SMALLEST) return;
+    inTurn(async () => {
+      const key = keyOf(details.tabId);
+      const found = (await session.get({ [key]: [] }))[key];
+      if (found.length >= MOST_FOUND || found.some((one) => one.url === details.url)) return;
+      found.push({ url: details.url, kind, size });
+      await session.set({ [key]: found });
+      await api.action.setBadgeText({ tabId: details.tabId, text: String(found.length) });
+    });
+  },
+  { urls: ["http://*/*", "https://*/*"], types: ["media", "xmlhttprequest", "object", "other"] },
+  ["responseHeaders"],
+);
+
+function forget(tabId) {
+  inTurn(async () => {
+    await session.remove(keyOf(tabId));
+    await api.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+  });
+}
+
+api.tabs.onRemoved.addListener(forget);
+// Only the part after "#" changes when somebody jumps within a page.
+const addresses = new Map();
+api.tabs.onUpdated.addListener((tabId, change) => {
+  if (!change.url) return;
+  const address = change.url.split("#")[0];
+  if (addresses.get(tabId) !== address) forget(tabId);
+  addresses.set(tabId, address);
+});
+api.tabs.onRemoved.addListener((tabId) => addresses.delete(tabId));
+
+async function openPopup(tab) {
+  try {
+    await api.action.openPopup({ windowId: tab.windowId });
+  } catch {
+    // Older browsers only open it for a click on the button itself.
+    const url = api.runtime.getURL(`popup.html?tab=${tab.id}`);
+    await api.windows.create({ url, type: "popup", width: 420, height: 600 });
+  }
+}
+
+api.runtime.onMessage.addListener((message, sender, answer) => {
+  if (message.kind === "open" && sender.tab) {
+    openPopup(sender.tab);
+    return false;
+  }
+  // The button on a video lives in the page, and a page may only ask for the popup.
+  if (message.kind !== "send" || !sender.url?.startsWith(api.runtime.getURL(""))) return false;
+  send(message.url, message).then(
+    () => answer({ ok: true }),
+    (error) => answer({ ok: false, error: String(error?.message ?? error) }),
+  );
+  return true;
 });

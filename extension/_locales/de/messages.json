@@ -16,5 +16,68 @@
   },
   "missing": {
     "message": "Die App wurde nicht gefunden. Öffnen Sie Downspout und wählen Sie Einstellungen, Browser, Meine Browser verbinden."
+  },
+  "load": {
+    "message": "Herunterladen"
+  },
+  "buttonOnVideos": {
+    "message": "Knopf auf Videos"
+  },
+  "video": {
+    "message": "Video auf dieser Seite"
+  },
+  "asking": {
+    "message": "Qualitäten werden gesucht…"
+  },
+  "choose": {
+    "message": "Qualität wählen"
+  },
+  "best": {
+    "message": "Beste"
+  },
+  "sound": {
+    "message": "Nur der Ton"
+  },
+  "needsFfmpeg": {
+    "message": "Höhere Qualitäten brauchen ffmpeg. Siehe Einstellungen, Videos in Downspout."
+  },
+  "played": {
+    "message": "Auf dieser Seite abgespielt"
+  },
+  "stream": {
+    "message": "Stream"
+  },
+  "files": {
+    "message": "Dateien auf dieser Seite"
+  },
+  "all": {
+    "message": "Alle auswählen"
+  },
+  "added": {
+    "message": "Hinzugefügt"
+  },
+  "videos": {
+    "message": "Videos"
+  },
+  "music": {
+    "message": "Musik"
+  },
+  "documents": {
+    "message": "Dokumente"
+  },
+  "programs": {
+    "message": "Programme"
+  },
+  "archives": {
+    "message": "Archive"
+  },
+  "pictures": {
+    "message": "Bilder"
+  },
+  "others": {
+    "message": "Sonstiges"
+  },
+  "loadSome": {
+    "message": "$1 ausgewählte herunterladen"
   }
 }

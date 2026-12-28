@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     browser,
-    engine::Engine,
+    engine::{Engine, video},
     format,
     language::{self, LANGUAGES, say, t, tf},
     platform, runtime,
@@ -39,17 +39,19 @@ enum Page {
     Downloads,
     Speed,
     Browsers,
+    Videos,
     Shortcuts,
 }
 
 impl Page {
-    const ALL: [Self; 4] = [Self::Downloads, Self::Speed, Self::Browsers, Self::Shortcuts];
+    const ALL: [Self; 5] = [Self::Downloads, Self::Speed, Self::Browsers, Self::Videos, Self::Shortcuts];
 
     fn label(self) -> &'static str {
         match self {
             Self::Downloads => "Downloads",
             Self::Speed => "Speed and hours",
             Self::Browsers => "Browsers",
+            Self::Videos => "Videos",
             Self::Shortcuts => "Shortcuts",
         }
     }
@@ -59,6 +61,22 @@ struct SettingsView {
     page: Page,
     /// What connecting the browsers gave.
     connected: Option<Result<Vec<&'static str>, String>>,
+    helpers: Helpers,
+    is_installing: bool,
+    install_error: Option<String>,
+}
+
+/// The programs that videos need. Looked for when the settings open, and not each time they are drawn.
+struct Helpers {
+    found: [(&'static str, bool); 3],
+    can_install: bool,
+}
+
+impl Helpers {
+    fn look() -> Self {
+        let found = ["yt-dlp", "ffmpeg", "deno"].map(|program| (program, video::find(program).is_some()));
+        Self { found, can_install: video::installer().is_some() }
+    }
 }
 
 pub fn open_settings(window: &mut Window, cx: &mut App) {
@@ -78,7 +96,13 @@ fn open_page(page: Page, window: &mut Window, cx: &mut App) {
     if window.has_active_dialog(cx) {
         return;
     }
-    let view = cx.new(|_| SettingsView { page, connected: None });
+    let view = cx.new(|_| SettingsView {
+        page,
+        connected: None,
+        helpers: Helpers::look(),
+        is_installing: false,
+        install_error: None,
+    });
     window.open_dialog(cx, move |dialog, _, _| dialog.title(t("Settings")).w(px(700.)).child(view.clone()));
 }
 
@@ -104,6 +128,76 @@ impl SettingsView {
             });
         })
         .detach();
+    }
+
+    fn install_helpers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.is_installing, self.install_error) = (true, None);
+        cx.notify();
+        let work = runtime::spawn_blocking(cx, video::install);
+        cx.spawn_in(window, async move |view, cx| {
+            let result = work.await;
+            _ = view.update(cx, |view, cx| {
+                view.is_installing = false;
+                view.install_error = result.err().map(|error| format!("{error:#}"));
+                view.helpers = Helpers::look();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn render_videos(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let is_whole = self.helpers.found.iter().all(|(_, is_there)| *is_there);
+        let does = ["yt-dlp", "ffmpeg", "deno"].into_iter().zip([
+            t("Finds the video of a page and its qualities"),
+            t("Joins picture and sound, for the highest qualities"),
+            t("YouTube asks for it"),
+        ]);
+        let rows = does.zip(self.helpers.found).map(|((name, does), (_, is_there))| {
+            h_flex()
+                .gap_3()
+                .text_sm()
+                .child(div().w(px(64.)).flex_shrink_0().child(name))
+                .child(div().flex_1().min_w_0().text_color(muted).child(does))
+                .child(if is_there { t("Found") } else { t("Missing") })
+        });
+        let install = Button::new("install-helpers")
+            .primary()
+            .small()
+            .loading(self.is_installing)
+            .label(if self.is_installing { t("Installing…") } else { t("Install what is missing") })
+            .on_click(cx.listener(|view, _, window, cx| view.install_helpers(window, cx)));
+        let copy = Button::new("copy-command")
+            .outline()
+            .small()
+            .label(t("Copy the command"))
+            .on_click(|_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(video::BY_HAND.into())));
+        let error = self
+            .install_error
+            .as_ref()
+            .map(|error| div().text_sm().text_color(cx.theme().danger).child(say(error)));
+        v_flex()
+            .gap_4()
+            .py_2()
+            .pr_3()
+            .child(div().text_sm().child(
+                t("Downspout loads the video of a page in the quality you choose. Free programs that others make do the part that differs from page to page."),
+            ))
+            .children(rows)
+            .when(!is_whole, |page| {
+                page.child(
+                    h_flex()
+                        .gap_2()
+                        .when(self.helpers.can_install, |buttons| buttons.child(install))
+                        .child(copy),
+                )
+                .child(div().text_xs().text_color(muted).child(video::BY_HAND))
+            })
+            .children(error)
+            .child(div().text_xs().text_color(muted).child(
+                t("Load only what you may: your own videos, free ones, or those whose owner and page allow it. Videos with copy protection do not work."),
+            ))
     }
 
     fn render_browsers(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -229,6 +323,7 @@ impl Render for SettingsView {
                     )
             }
             Page::Browsers => page.child(self.render_browsers(cx)),
+            Page::Videos => page.child(self.render_videos(cx)),
             Page::Shortcuts => page.child(shortcuts(window)),
         };
         h_flex()
@@ -252,7 +347,7 @@ fn row(name: &'static str, field: impl IntoElement, cx: &App) -> impl IntoElemen
 }
 
 /// Shows the change at once, tells the running downloads and writes it down.
-fn change(change: impl FnOnce(&mut Settings), window: &mut Window, cx: &mut App) {
+pub(super) fn change(change: impl FnOnce(&mut Settings), window: &mut Window, cx: &mut App) {
     let mut settings = cx.global::<Settings>().clone();
     change(&mut settings);
     let saved = settings::save(&platform::data_folder(), &settings);

@@ -16,5 +16,68 @@
   },
   "missing": {
     "message": "The app was not found. Open Downspout, and choose Settings, Browsers, Connect my browsers."
+  },
+  "load": {
+    "message": "Download"
+  },
+  "buttonOnVideos": {
+    "message": "Button on videos"
+  },
+  "video": {
+    "message": "Video on this page"
+  },
+  "asking": {
+    "message": "Looking for the qualities…"
+  },
+  "choose": {
+    "message": "Choose quality"
+  },
+  "best": {
+    "message": "Best"
+  },
+  "sound": {
+    "message": "Only the sound"
+  },
+  "needsFfmpeg": {
+    "message": "Higher qualities need ffmpeg. See Settings, Videos in Downspout."
+  },
+  "played": {
+    "message": "Played on this page"
+  },
+  "stream": {
+    "message": "Stream"
+  },
+  "files": {
+    "message": "Files on this page"
+  },
+  "all": {
+    "message": "Select all"
+  },
+  "added": {
+    "message": "Added"
+  },
+  "videos": {
+    "message": "Videos"
+  },
+  "music": {
+    "message": "Music"
+  },
+  "documents": {
+    "message": "Documents"
+  },
+  "programs": {
+    "message": "Programs"
+  },
+  "archives": {
+    "message": "Archives"
+  },
+  "pictures": {
+    "message": "Pictures"
+  },
+  "others": {
+    "message": "Other"
+  },
+  "loadSome": {
+    "message": "Download $1 selected"
   }
 }
