@@ -26,5 +26,6 @@ What Downspout does so that a download cannot harm you, and what it cannot do.
 ## What it cannot do
 
 - It does not look for viruses. Mark and warning of the system are all there is.
+- It does not wait for the disk when a file is finished, as browsers do not. If the power goes in the seconds after, a file can be marked as finished and not be whole.
 - Without a SHA-256 from a place you trust, nobody can say that a server sent the right file.
 - The list of downloads is a file that only your user can read. It is not encrypted.
