@@ -46,7 +46,7 @@ Against Internet Download Manager 6.43 with its own default settings, on a rente
 | 4.08 GB | 117, 120 and 117 MB/s | 78, 87 and 91 MB/s |
 | 608 MB | 164, 167 and 176 MB/s | 74, 86 and 77 MB/s |
 
-That is 1.4 times as fast with the large file and 2.2 times with the smaller one. It says little about a slow home line, where the line itself decides.
+That is 1.4 times as fast with the large file and 2.1 times with the smaller one. It says little about a slow home line, where the line itself decides.
 
 Smaller files, measured with `tests/speed.rs` from the start to the finished file:
 

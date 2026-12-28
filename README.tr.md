@@ -46,7 +46,7 @@ Internet Download Manager 6.43 ile, onun varsayılan ayarlarıyla, kiralık bir 
 | 4,08 GB | 117, 120 ve 117 MB/s | 78, 87 ve 91 MB/s |
 | 608 MB | 164, 167 ve 176 MB/s | 74, 86 ve 77 MB/s |
 
-Bu, büyük dosyada 1,4 kat, küçüğünde 2,2 kat hız demektir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
+Bu, büyük dosyada 1,4 kat, küçüğünde 2,1 kat hız demektir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
 
 Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 
