@@ -6,6 +6,7 @@
 //! and `DOWNSPOUT_SPEED_CONNECTIONS="1 automatic"` chooses what it compares.
 
 use std::{
+    io::Write as _,
     path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
@@ -140,6 +141,26 @@ async fn plain(url: &str) -> Measured {
     }
 }
 
+/// Writes as many bytes and waits until they are on the disk, as the engine does: as fast as this disk can be.
+fn disk(size: usize) -> Measured {
+    let folder = folder("disk");
+    std::fs::create_dir_all(&folder).unwrap();
+    let block: Vec<u8> = (0..512 * 1024).map(|index: usize| index as u8).collect();
+    let begin = Instant::now();
+    let mut file = std::fs::File::create(folder.join("speed.bin")).unwrap();
+    let mut left = size;
+    while left > 0 {
+        let count = left.min(block.len());
+        file.write_all(&block[..count]).unwrap();
+        left -= count;
+    }
+    file.sync_all().unwrap();
+    let time = begin.elapsed();
+    drop(file);
+    std::fs::remove_dir_all(&folder).unwrap();
+    Measured { bytes: size as u64, time }
+}
+
 /// The reason for a download manager: many servers give each connection only so much.
 #[tokio::test(flavor = "multi_thread")]
 async fn eight_connections_are_much_faster_when_the_server_limits_each_one() {
@@ -153,18 +174,26 @@ async fn eight_connections_are_much_faster_when_the_server_limits_each_one() {
     assert!(gain > 4., "only {gain:.1} times as fast");
 }
 
-/// The engine itself must not be what is slow. Even without optimization it keeps up with a gigabit line.
+/// The engine itself must not be what is slow. Even without optimization it keeps up with a gigabit line,
+/// or with half of what the disk can do where that is less.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_engine_keeps_up_with_a_fast_line() {
     let url = serve(400 * MB, None).await;
     plain(&url).await.print("No limit, thrown away");
+    let before = disk(400 * MB);
     let one = download("fast-1", &url, Some(1), Duration::from_secs(60)).await;
     let eight = download("fast-8", &url, Some(8), Duration::from_secs(60)).await;
+    let after = disk(400 * MB);
+    before.print("The disk alone, before");
+    after.print("The disk alone, after");
+    // The disk of a rented computer changes its speed from one moment to the next.
+    let disk = before.megabytes_a_second().min(after.megabytes_a_second());
+    let wanted = (disk / 2.).min(125.);
     one.print("No limit, written to the disk, 1 connection");
     eight.print("No limit, written to the disk, 8 connections");
     for measured in [one, eight] {
         assert_eq!(measured.bytes, 400 * MB as u64);
-        assert!(measured.megabytes_a_second() > 125., "slower than a gigabit line");
+        assert!(measured.megabytes_a_second() > wanted, "slower than {wanted:.0} MB/s");
     }
 }
 
