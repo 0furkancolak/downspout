@@ -696,7 +696,7 @@ impl Engine {
                 self.forget_file(id);
                 let (mut head, response) = tokio::select! {
                     () = cancel.cancelled() => return Err(Failure::Stopped),
-                    opened = source.open(&self.0.client) => opened?,
+                    opened = source.open(&self.0.client, !download.refuses_parts) => opened?,
                 };
                 head.is_resumable &= !download.refuses_parts;
                 let file = self.prepare(id, &head).map_err(|error| Failure::Final(format!("{error:#}")))?;

@@ -24,6 +24,8 @@ struct Server {
     /// Says that it sends parts, and then sends everything.
     lies_about_parts: bool,
     says_size: bool,
+    /// Sends parts, but does not say of how much.
+    hides_whole: bool,
     /// Ends a connection after this many bytes, as often as `breaks` says.
     breaks_after: usize,
     breaks: AtomicUsize,
@@ -45,6 +47,7 @@ impl Default for Server {
             sends_parts: true,
             lies_about_parts: false,
             says_size: true,
+            hides_whole: false,
             breaks_after: usize::MAX,
             breaks: AtomicUsize::new(0),
             most_connections: usize::MAX,
@@ -108,7 +111,10 @@ impl Server {
         let value = |name: &str| head.lines().find_map(|line| line.strip_prefix(name)).map(str::trim);
         let range = value("range: bytes=").and_then(|range| range.split_once('-'));
         let range = range.map(|(first, last)| {
-            (first.parse::<usize>().unwrap(), last.parse::<usize>().map_or(content.len(), |last| last + 1))
+            (
+                first.parse::<usize>().unwrap(),
+                last.parse::<usize>().map_or(content.len(), |last| (last + 1).min(content.len())),
+            )
         });
         let fits = value("if-range:").is_none_or(|wanted| wanted == tag);
         let (status, first, last) = match range {
@@ -120,7 +126,8 @@ impl Server {
         };
         let mut answer = format!("HTTP/1.1 {status}\r\nETag: {tag}\r\nConnection: close\r\n");
         if status.starts_with("206") {
-            answer += &format!("Content-Range: bytes {first}-{}/{}\r\n", last - 1, content.len());
+            let whole = if self.hides_whole { "*".into() } else { content.len().to_string() };
+            answer += &format!("Content-Range: bytes {first}-{}/{whole}\r\n", last - 1);
         }
         if self.lies_about_parts {
             answer += "Accept-Ranges: bytes\r\n";
@@ -280,6 +287,15 @@ async fn a_server_that_allows_few_connections_still_gives_the_file() {
     let pause = Duration::from_millis(5);
     let (server, url) = Server { most_connections: 2, pause, ..Server::default() }.start(8 * MB).await;
     let trial = Trial::new("few");
+    trial.engine.add(wish(&url)).unwrap();
+    assert_eq!(trial.ended().await.download.error, None);
+    assert!(trial.content("film.bin") == *server.content.lock().unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_piece_is_never_taken_for_the_whole_file() {
+    let (server, url) = Server { hides_whole: true, ..Server::default() }.start(9 * MB).await;
+    let trial = Trial::new("hidden");
     trial.engine.add(wish(&url)).unwrap();
     assert_eq!(trial.ended().await.download.error, None);
     assert!(trial.content("film.bin") == *server.content.lock().unwrap());

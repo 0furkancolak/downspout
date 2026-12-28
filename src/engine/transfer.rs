@@ -155,13 +155,23 @@ impl Source {
         request
     }
 
-    /// Asks for everything, in a way that shows whether the server can also send parts.
-    pub async fn open(&self, client: &Client) -> Result<(Head, Response), Failure> {
-        let mut response = send(self.request(client).header(RANGE, "bytes=0-")).await?;
-        if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
+    /// Asks for the first piece, which shows whether the server sends parts. One that does not sends everything.
+    pub async fn open(&self, client: &Client, wants_parts: bool) -> Result<(Head, Response), Failure> {
+        if wants_parts {
+            let range = format!("bytes=0-{}", SMALLEST_PIECE - 1);
+            let response = send(self.request(client).header(RANGE, range)).await?;
+            let is_partial = response.status() == StatusCode::PARTIAL_CONTENT;
             // An empty file has no first byte.
-            response = send(self.request(client)).await?;
+            if response.status() != StatusCode::RANGE_NOT_SATISFIABLE {
+                check_status(&response)?;
+                let head = Head::read(&response);
+                // A piece of a file whose size nobody knows would look like all of it.
+                if head.size.is_some() || !is_partial {
+                    return Ok((head, response));
+                }
+            }
         }
+        let response = send(self.request(client)).await?;
         check_status(&response)?;
         Ok((Head::read(&response), response))
     }
@@ -413,9 +423,13 @@ impl Live {
             part.saved.end - part.next >= SMALLEST_PART
                 && part.time_left().is_some_and(|time| time >= start.max(WORTH_CUTTING))
         };
-        // What was asked for already is left alone.
+        // What was asked for already is left alone. A small rest is not worth a connection that still has to start,
+        // unless it belongs to the one that needs longest anyway.
         let not_asked = |part: &LivePart| part.saved.end.saturating_sub(part.asked);
-        let has_more = numbered().filter(|(_, part)| not_asked(part) >= 2 * SMALLEST_PART);
+        let longest = numbered().max_by_key(|(_, part)| part.saved.end - part.next)?.0;
+        let has_more = numbered().filter(|(index, part)| {
+            not_asked(part) >= if *index == longest { 2 * SMALLEST_PART } else { SMALLEST_PIECE }
+        });
         let (from, at, takeovers) =
             if let Some((longest, part)) = has_more.max_by_key(|(_, part)| part.saved.end - part.next) {
                 (longest, middle(part).max(part.asked), 0)
@@ -442,10 +456,10 @@ impl Live {
         self.parts.lock().unwrap().iter().any(LivePart::is_busy)
     }
 
-    /// The first answer brings everything.
-    fn ask_all(&self, index: usize) {
+    /// The first answer was asked for before there was a part. It brings `bytes`, or everything.
+    fn asked_already(&self, index: usize, bytes: Option<u64>) {
         let part = &mut self.parts.lock().unwrap()[index];
-        part.asked = part.saved.end;
+        part.asked = bytes.map_or(part.saved.end, |bytes| part.next + bytes);
         part.heard = Instant::now();
         part.since = (part.heard, part.next);
     }
@@ -549,7 +563,7 @@ impl Transfer {
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
-            // All are taken before the first one asks. It asks for everything, and then nothing would be left to take.
+            // All are taken before the first one asks. What it asks for is not there to take any more.
             let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take()).collect();
             for index in indexes {
                 // The first answer goes to the first part.
@@ -683,7 +697,7 @@ impl Transfer {
     ) -> Result<Ended, Failure> {
         let mut response = match first {
             Some(response) => {
-                self.live.ask_all(index);
+                self.live.asked_already(index, response.content_length());
                 response
             }
             None => {
@@ -866,10 +880,10 @@ mod tests {
     #[test]
     fn one_that_asked_for_everything_does_not_hide_what_others_have() {
         let live = Live::default();
-        live.set(&[whole(Some(64 * SMALLEST_PART))]);
+        live.set(&[whole(Some(16 * SMALLEST_PIECE))]);
         assert_eq!((live.take(), live.take()), (Some(0), Some(1)));
-        live.ask_all(0);
-        live.accept(1, 8 * SMALLEST_PART as usize);
+        live.asked_already(0, None);
+        live.accept(1, SMALLEST_PIECE as usize);
         assert_eq!(live.take(), Some(2));
     }
 
