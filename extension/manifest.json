@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Downspout",
+  "version": "0.1.0",
+  "description": "Hands downloads to the Downspout app on this computer.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnlwHKnTl6eOUjPR1J0vetXfiIzHelT3x/nYEnhOihHwghjzht7CHzGK2lXOYzX88Z++cRrXgMZ+8LyG1bAIbeg8gzg9q9ZR3KlvN0o0BEt/1oT2F89cP5zwcZGtJPgdngOyXqP0t34ijjAnYwwk7OjWkXskQFi64yPGHfSJTqwG3xUXBnfEn4EK8Ez0njCDrWiNFb/JBoWyV+IBDk7FKVDLpoa/2V/bPh54/PPAy3CfmPwyTwE+LkHmE+o9kpSyjhCuhetp/YGDv2fb7ajPIY3D/NVnMF94jilC8JhYZess72ES9XHMCHkdnc1NBUEpGA0CIVXc70D0QVzcIxTeifQIDAQAB",
+  "icons": { "16": "icon-16.png", "32": "icon-32.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "action": { "default_title": "Downspout", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "permissions": ["contextMenus", "cookies", "downloads", "nativeMessaging", "storage"],
+  "host_permissions": ["http://*/*", "https://*/*"],
+  "browser_specific_settings": { "gecko": { "id": "extension@downspout.local", "strict_min_version": "121.0" } }
+}

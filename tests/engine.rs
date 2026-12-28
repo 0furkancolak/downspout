@@ -431,3 +431,22 @@ async fn a_damaged_list_is_put_aside_and_not_overwritten() {
     assert_eq!(std::fs::read_to_string(folder.join("data/downloads.broken.json")).unwrap(), "[{ half");
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+/// The window that owned the engine is gone, but the download still ends and must not be loaded again next time.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finished_download_is_written_down_even_without_the_engine() {
+    let (_server, url) = Server { pause: Duration::from_millis(20), ..Server::default() }.start(4 * MB).await;
+    let folder = std::env::temp_dir().join(format!("downspout-alone-{}", std::process::id()));
+    let engine = start(&folder);
+    engine.add(wish(&url)).unwrap();
+    tokio::time::sleep(Duration::from_millis(60)).await;
+    drop(engine);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let list = folder.join("data/downloads.json");
+    while !std::fs::read_to_string(&list).unwrap_or_default().contains("Finished") {
+        assert!(Instant::now() < deadline, "never written down");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(folder.join("files/film.bin").exists());
+    std::fs::remove_dir_all(&folder).unwrap();
+}

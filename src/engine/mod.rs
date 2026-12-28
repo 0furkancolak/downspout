@@ -239,6 +239,7 @@ struct Inner {
     client: Client,
     limiter: Arc<Limiter>,
     list: Mutex<List>,
+    saving: Mutex<()>,
     changed: watch::Sender<()>,
     runtime: Handle,
 }
@@ -274,6 +275,7 @@ impl Engine {
             client: transfer::client()?,
             limiter: Arc::new(Limiter::new(rules.rate)),
             list: Mutex::new(list),
+            saving: Mutex::new(()),
             changed: watch::Sender::new(()),
             runtime,
         }));
@@ -503,6 +505,8 @@ impl Engine {
     }
 
     fn save(&self) {
+        // One at a time, or an older list could be written over a newer one.
+        let _turn = self.0.saving.lock().unwrap();
         let content = {
             let mut list = self.list();
             if !std::mem::take(&mut list.has_unsaved) {
@@ -588,6 +592,9 @@ impl Engine {
                 }
             }
         });
+        // At once, because the file has its name now, and a list that does not know that would load it again.
+        let saved = tokio::task::spawn_blocking(move || self.save());
+        _ = saved.await;
     }
 
     async fn load(&self, id: u64, cancel: &CancellationToken, live: &Arc<Live>) -> Result<(), Failure> {

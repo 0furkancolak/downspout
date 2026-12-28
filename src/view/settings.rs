@@ -1,0 +1,323 @@
+//! The settings, in one dialog with its pages at the left. The list of shortcuts is one of them.
+
+use gpui_kit::{
+    component::{
+        ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
+        button::{Button, ButtonVariants as _},
+        h_flex,
+        kbd::Kbd,
+        menu::{DropdownMenu as _, PopupMenuItem},
+        notification::Notification,
+        scroll::ScrollableElement as _,
+        switch::Switch,
+        v_flex,
+    },
+    prelude::FluentBuilder as _,
+    *,
+};
+
+use super::menus::{LIST_CONTEXT, SHORTCUTS};
+use crate::{
+    browser,
+    engine::Engine,
+    format, platform, runtime,
+    settings::{self, Settings},
+};
+
+/// The settings reach the running downloads through this.
+pub struct Running(pub Engine);
+
+impl Global for Running {}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Downloads,
+    Speed,
+    Browsers,
+    Shortcuts,
+}
+
+impl Page {
+    const ALL: [Self; 4] = [Self::Downloads, Self::Speed, Self::Browsers, Self::Shortcuts];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Downloads => "Downloads",
+            Self::Speed => "Speed and hours",
+            Self::Browsers => "Browsers",
+            Self::Shortcuts => "Shortcuts",
+        }
+    }
+}
+
+struct SettingsView {
+    page: Page,
+    /// What connecting the browsers gave.
+    connected: Option<Result<Vec<&'static str>, String>>,
+}
+
+pub fn open_settings(window: &mut Window, cx: &mut App) {
+    open_page(Page::Downloads, window, cx);
+}
+
+pub fn open_shortcuts(window: &mut Window, cx: &mut App) {
+    open_page(Page::Shortcuts, window, cx);
+}
+
+fn open_page(page: Page, window: &mut Window, cx: &mut App) {
+    // A second one would lie on top of the first.
+    if window.has_active_dialog(cx) {
+        return;
+    }
+    let view = cx.new(|_| SettingsView { page, connected: None });
+    window.open_dialog(cx, move |dialog, _, _| dialog.title("Settings").w(px(700.)).child(view.clone()));
+}
+
+impl SettingsView {
+    fn connect_browsers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let work = runtime::spawn_blocking(cx, || {
+            let folder = platform::data_folder();
+            browser::unpack_extension(&folder)?;
+            browser::connect(&folder)
+        });
+        cx.spawn_in(window, async move |view, cx| {
+            let connected = work.await.map_err(|error| format!("{error:#}"));
+            _ = view.update(cx, |view, cx| {
+                view.connected = Some(connected);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn render_browsers(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let step = |number: &'static str, text: &'static str| {
+            h_flex()
+                .items_start()
+                .gap_3()
+                .text_sm()
+                .child(div().flex_shrink_0().text_color(muted).child(number))
+                .child(div().flex_1().min_w_0().child(text))
+        };
+        let connect = Button::new("connect-browsers")
+            .outline()
+            .small()
+            .label("Connect browsers")
+            .on_click(cx.listener(|view, _, window, cx| view.connect_browsers(window, cx)));
+        let show = Button::new("show-extension").outline().small().label("Show the extension").on_click(
+            |_, window, cx| match browser::unpack_extension(&platform::data_folder()) {
+                Ok(folder) => cx.reveal_path(&folder.join("manifest.json")),
+                Err(error) => window.push_notification(Notification::error(format!("{error:#}")), cx),
+            },
+        );
+        let result = self.connected.as_ref().map(|connected| {
+            let (text, color) = match connected {
+                Ok(names) if names.is_empty() => {
+                    ("No browser that Downspout knows was found.".into(), cx.theme().danger)
+                }
+                Ok(names) => (format!("Connected: {}", names.join(", ")), muted),
+                Err(error) => (error.clone(), cx.theme().danger),
+            };
+            div().id("connected").test_support().text_sm().text_color(color).child(text)
+        });
+        v_flex()
+            .gap_3()
+            .py_2()
+            .child(step("1", "Tell your browsers where Downspout is."))
+            .child(h_flex().pl_5().child(connect))
+            .children(result.map(|result| div().pl_5().child(result)))
+            .child(step(
+                "2",
+                "Open the extensions page of the browser (chrome://extensions), turn on developer mode, choose \
+                 “Load unpacked”, and choose the folder “extension”.",
+            ))
+            .child(h_flex().pl_5().child(show))
+            .child(step(
+                "3",
+                "Right click a link and choose “Download with Downspout”. The button of the extension can send all \
+                 downloads here.",
+            ))
+            .child(div().pt_2().text_xs().text_color(muted).child(
+                "The extension passes on the address, the page and the cookies of the server, so that downloads \
+                 behind a login work. Cookies stay in memory and are never saved in the list.",
+            ))
+    }
+}
+
+impl Render for SettingsView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let names = Page::ALL.map(|page| {
+            Button::new(page.label())
+                .ghost()
+                .small()
+                .w_full()
+                .accessibility_label(page.label())
+                // A label of the button would stand in its middle.
+                .child(div().w_full().child(page.label()))
+                .selected(page == self.page)
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.page = page;
+                    cx.notify();
+                }))
+        });
+        let settings = cx.global::<Settings>().clone();
+        let page = v_flex().flex_1().min_w_0().h_full().overflow_y_scrollbar().id(self.page.label());
+        let page = match self.page {
+            Page::Downloads => {
+                let folder = settings.folder().display().to_string();
+                let folder = h_flex()
+                    .min_w_0()
+                    .gap_2()
+                    .child(
+                        div()
+                            .max_w(px(250.))
+                            .truncate()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(folder),
+                    )
+                    .child(
+                        Button::new("settings-folder")
+                            .outline()
+                            .small()
+                            .label("Choose…")
+                            .on_click(choose_folder),
+                    );
+                let sorts = switch("sorts", settings.sorts_into_folders, |settings, is_on| {
+                    settings.sorts_into_folders = is_on;
+                });
+                page.child(row("Folder", folder, cx))
+                    .child(row("Sort into folders by kind", sorts, cx))
+                    .child(row("Downloads at the same time", running_menu(&settings), cx))
+                    .child(row("Connections for each", connections_menu(&settings), cx))
+                    .child(div().py_2().text_xs().text_color(cx.theme().muted_foreground).child(
+                        "More connections help when a server limits each one. Some servers allow only a few, and \
+                         Downspout then uses those.",
+                    ))
+            }
+            Page::Speed => {
+                let keeps = switch("keeps-hours", settings.keeps_hours, |settings, is_on| {
+                    settings.keeps_hours = is_on;
+                });
+                let from = hour_menu("from", settings.from, |settings, minute| settings.from = minute);
+                let until = hour_menu("until", settings.until, |settings, minute| settings.until = minute);
+                page.child(row("Speed limit for all together", limit_menu(&settings), cx))
+                    .child(row("Download only in some hours", keeps, cx))
+                    .when(settings.keeps_hours, |page| {
+                        page.child(row("From", from, cx)).child(row("Until", until, cx))
+                    })
+            }
+            Page::Browsers => page.child(self.render_browsers(cx)),
+            Page::Shortcuts => page.child(shortcuts(window)),
+        };
+        h_flex()
+            .h(px(380.))
+            .items_start()
+            .gap_6()
+            .child(v_flex().w(px(150.)).flex_shrink_0().gap_1().children(names))
+            .child(page)
+    }
+}
+
+fn row(name: &'static str, field: impl IntoElement, cx: &App) -> impl IntoElement {
+    h_flex()
+        .h_11()
+        .justify_between()
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .text_sm()
+        .child(name)
+        .child(field)
+}
+
+/// Shows the change at once, tells the running downloads and writes it down.
+fn change(change: impl FnOnce(&mut Settings), window: &mut Window, cx: &mut App) {
+    let mut settings = cx.global::<Settings>().clone();
+    change(&mut settings);
+    let saved = settings::save(&platform::data_folder(), &settings);
+    cx.global::<Running>().0.set_rules(settings.rules());
+    cx.set_global(settings);
+    cx.refresh_windows();
+    if let Err(error) = saved {
+        window.push_notification(Notification::error(format!("{error:#}")), cx);
+    }
+}
+
+fn choose_folder(_: &ClickEvent, window: &mut Window, cx: &mut App) {
+    let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
+    let chosen = cx.prompt_for_paths(options);
+    window
+        .spawn(cx, async move |cx| {
+            if let Ok(Ok(Some(paths))) = chosen.await {
+                _ = cx.update(|window, cx| {
+                    change(|settings| settings.folder = paths.into_iter().next(), window, cx);
+                });
+            }
+        })
+        .detach();
+}
+
+fn choice_menu<T: Copy + PartialEq + 'static>(
+    id: &'static str,
+    choices: Vec<(T, String)>,
+    chosen: T,
+    choose: fn(&mut Settings, T),
+) -> impl IntoElement {
+    let label = choices.iter().find(|(value, _)| *value == chosen).map(|(_, label)| label.clone());
+    // A value written into the file by hand is not among the choices.
+    let label = label.unwrap_or_else(|| "Custom".into());
+    Button::new(id).outline().small().label(label).dropdown_caret(true).dropdown_menu(move |menu, _, _| {
+        let menu = menu.max_h(px(300.)).scrollable(true);
+        choices.iter().fold(menu, |menu, (value, label)| {
+            let value = *value;
+            let item = PopupMenuItem::new(label.clone()).checked(value == chosen);
+            menu.item(item.on_click(move |_, window, cx| {
+                change(|settings| choose(settings, value), window, cx);
+            }))
+        })
+    })
+}
+
+fn running_menu(settings: &Settings) -> impl IntoElement + use<> {
+    let choices = Settings::RUNNING.map(|count| (count, count.to_string())).to_vec();
+    choice_menu("running", choices, settings.running, |settings, count| settings.running = count)
+}
+
+fn connections_menu(settings: &Settings) -> impl IntoElement + use<> {
+    let choices = Settings::CONNECTIONS.map(|count| (count, count.to_string())).to_vec();
+    choice_menu("connections", choices, settings.connections, |settings, count| settings.connections = count)
+}
+
+fn limit_menu(settings: &Settings) -> impl IntoElement + use<> {
+    let label = |tenths: u64| match tenths {
+        0 => "None".to_owned(),
+        tenths => format::speed(tenths * 100_000),
+    };
+    let choices = Settings::LIMITS.map(|tenths| (tenths, label(tenths))).to_vec();
+    choice_menu("limit", choices, settings.tenths_of_megabyte, |settings, tenths| {
+        settings.tenths_of_megabyte = tenths;
+    })
+}
+
+fn hour_menu(id: &'static str, minute: u16, choose: fn(&mut Settings, u16)) -> impl IntoElement + use<> {
+    let choices = (0..24).map(|hour| (hour * 60, format!("{hour:02}:00"))).collect();
+    choice_menu(id, choices, minute, choose)
+}
+
+fn switch(id: &'static str, is_on: bool, turn: fn(&mut Settings, bool)) -> impl IntoElement {
+    Switch::new(id).small().checked(is_on).on_click(move |is_on, window, cx| {
+        let is_on = *is_on;
+        change(|settings| turn(settings, is_on), window, cx);
+    })
+}
+
+/// Every shortcut as it is bound, so the list cannot be wrong.
+fn shortcuts(window: &Window) -> impl IntoElement + use<> {
+    let rows = SHORTCUTS.iter().map(|shortcut| {
+        let action = (shortcut.action)();
+        let find = |context| Kbd::binding_for_action(&*action, context, window);
+        let keys = find(None).or_else(|| find(Some(LIST_CONTEXT)));
+        h_flex().h_8().justify_between().text_sm().child(shortcut.name).children(keys)
+    });
+    v_flex().pr_3().children(rows.collect::<Vec<_>>())
+}

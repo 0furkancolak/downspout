@@ -1,0 +1,315 @@
+//! The way from a browser to the window. The browser starts this program, writes a message to its input and reads the
+//! answer: it only does so for the extension that the file made by `connect` names.
+
+use std::{
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+};
+
+use anyhow::{Context as _, Result, ensure};
+use serde_json::{Value, json};
+
+use crate::{
+    engine::parse_address,
+    files,
+    inbox::{self, Letter},
+    platform,
+};
+
+const HOST: &str = "app.downspout.host";
+
+/// It follows from the key in `extension/manifest.json`, so it is the same on every computer.
+const CHROMIUM_ORIGIN: &str = "chrome-extension://kgfhkjcibmfocjijdhddogfanljglkff/";
+const FIREFOX_ID: &str = "extension@downspout.local";
+
+/// Browsers allow more, but one address never needs it.
+const LONGEST_MESSAGE: u32 = 256 * 1024;
+
+const EXTENSION: [(&str, &[u8]); 8] = [
+    ("manifest.json", include_bytes!("../extension/manifest.json")),
+    ("background.js", include_bytes!("../extension/background.js")),
+    ("popup.html", include_bytes!("../extension/popup.html")),
+    ("popup.js", include_bytes!("../extension/popup.js")),
+    ("icon-16.png", include_bytes!("../extension/icon-16.png")),
+    ("icon-32.png", include_bytes!("../extension/icon-32.png")),
+    ("icon-48.png", include_bytes!("../extension/icon-48.png")),
+    ("icon-128.png", include_bytes!("../extension/icon-128.png")),
+];
+
+struct Browser {
+    name: &'static str,
+    /// Its folder in the home of the user. It is there when the browser was used.
+    mac: &'static str,
+    linux: &'static str,
+    /// Below `HKEY_CURRENT_USER\Software`.
+    windows: &'static str,
+    is_firefox: bool,
+}
+
+const BROWSERS: [Browser; 6] = [
+    Browser {
+        name: "Chrome",
+        mac: "Library/Application Support/Google/Chrome",
+        linux: ".config/google-chrome",
+        windows: r"Google\Chrome",
+        is_firefox: false,
+    },
+    Browser {
+        name: "Edge",
+        mac: "Library/Application Support/Microsoft Edge",
+        linux: ".config/microsoft-edge",
+        windows: r"Microsoft\Edge",
+        is_firefox: false,
+    },
+    Browser {
+        name: "Brave",
+        mac: "Library/Application Support/BraveSoftware/Brave-Browser",
+        linux: ".config/BraveSoftware/Brave-Browser",
+        windows: r"BraveSoftware\Brave-Browser",
+        is_firefox: false,
+    },
+    Browser {
+        name: "Vivaldi",
+        mac: "Library/Application Support/Vivaldi",
+        linux: ".config/vivaldi",
+        windows: r"Vivaldi",
+        is_firefox: false,
+    },
+    Browser {
+        name: "Chromium",
+        mac: "Library/Application Support/Chromium",
+        linux: ".config/chromium",
+        windows: r"Chromium",
+        is_firefox: false,
+    },
+    Browser {
+        name: "Firefox",
+        mac: "Library/Application Support/Mozilla",
+        linux: ".mozilla",
+        windows: r"Mozilla",
+        is_firefox: true,
+    },
+];
+
+/// Whether a browser started the program: it names its extension, or the file that led it here.
+pub fn is_called_by_browser(first_argument: &str) -> bool {
+    first_argument.starts_with("chrome-extension://") || first_argument.ends_with(&format!("{HOST}.json"))
+}
+
+/// Writes the extension to a folder, for the browser to load.
+pub fn unpack_extension(data_folder: &Path) -> Result<PathBuf> {
+    let folder = data_folder.join("extension");
+    fs::create_dir_all(&folder).with_context(|| format!("Could not make {}", folder.display()))?;
+    for (name, content) in EXTENSION {
+        fs::write(folder.join(name), content).with_context(|| format!("Could not write {name}"))?;
+    }
+    Ok(folder)
+}
+
+/// Tells every browser of this user where the program is. Gives the names of the browsers.
+pub fn connect(data_folder: &Path) -> Result<Vec<&'static str>> {
+    let program = std::env::current_exe().context("Could not find out where Downspout is")?;
+    // macOS runs an app that was not moved out of its download from a passing place.
+    ensure!(
+        !program.components().any(|part| part.as_os_str() == "AppTranslocation"),
+        "Move Downspout to the Applications folder first"
+    );
+    connect_program(&program, data_folder, &platform::home())
+}
+
+fn connect_program(program: &Path, data_folder: &Path, home: &Path) -> Result<Vec<&'static str>> {
+    let mut connected = Vec::new();
+    for browser in &BROWSERS {
+        let manifest = manifest(browser, program);
+        if cfg!(windows) {
+            let kind = if browser.is_firefox { "firefox" } else { "chromium" };
+            let file = data_folder.join(format!("{kind}-{HOST}.json"));
+            files::write(&file, &manifest)?;
+            if is_known_to_windows(browser) {
+                let key = format!(r"HKCU\Software\{}\NativeMessagingHosts\{HOST}", browser.windows);
+                let status =
+                    quiet("reg").args(["add", &key, "/ve", "/t", "REG_SZ", "/f", "/d"]).arg(&file).status();
+                ensure!(status.is_ok_and(|status| status.success()), "Could not connect {}", browser.name);
+                connected.push(browser.name);
+            }
+            continue;
+        }
+        let folder = home.join(if cfg!(target_os = "macos") { browser.mac } else { browser.linux });
+        if !folder.is_dir() {
+            continue;
+        }
+        let hosts = match browser.is_firefox && !cfg!(target_os = "macos") {
+            true => "native-messaging-hosts",
+            false => "NativeMessagingHosts",
+        };
+        let hosts = folder.join(hosts);
+        fs::create_dir_all(&hosts).with_context(|| format!("Could not connect {}", browser.name))?;
+        let file = hosts.join(format!("{HOST}.json"));
+        fs::write(&file, manifest).with_context(|| format!("Could not connect {}", browser.name))?;
+        connected.push(browser.name);
+    }
+    Ok(connected)
+}
+
+fn is_known_to_windows(browser: &Browser) -> bool {
+    let key = format!(r"HKCU\Software\{}", browser.windows);
+    let status = quiet("reg").args(["query", &key]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    status.is_ok_and(|status| status.success())
+}
+
+/// A program without a window of its own.
+fn quiet(program: &str) -> Command {
+    #[cfg_attr(not(windows), expect(unused_mut))]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    command
+}
+
+fn manifest(browser: &Browser, program: &Path) -> String {
+    let mut manifest = json!({
+        "name": HOST,
+        "description": "Hands downloads to Downspout",
+        "path": program,
+        "type": "stdio",
+    });
+    match browser.is_firefox {
+        true => manifest["allowed_extensions"] = json!([FIREFOX_ID]),
+        false => manifest["allowed_origins"] = json!([CHROMIUM_ORIGIN]),
+    }
+    manifest.to_string()
+}
+
+/// Talks to the browser until it closes the pipe.
+pub fn serve(data_folder: &Path) -> Result<()> {
+    let (mut input, mut output) = (std::io::stdin().lock(), std::io::stdout().lock());
+    while let Some(message) = read_message(&mut input)? {
+        let answer = answer(&message, data_folder)
+            .unwrap_or_else(|error| json!({ "ok": false, "error": format!("{error:#}") }));
+        write_message(&mut output, &answer)?;
+    }
+    Ok(())
+}
+
+fn answer(message: &[u8], data_folder: &Path) -> Result<Value> {
+    let message: Value = serde_json::from_slice(message).context("The message could not be read")?;
+    if message["kind"] == "hello" {
+        return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }));
+    }
+    let letter: Letter = serde_json::from_value(message).context("The message is not known")?;
+    if let Letter::Add { url, .. } = &letter {
+        // Said now, because the browser lets go of the download after a yes.
+        parse_address(url)?;
+    }
+    inbox::send(data_folder, &letter)?;
+    open_window_if_closed(data_folder)?;
+    Ok(json!({ "ok": true }))
+}
+
+/// Starts the app when it is not running. It finds the letter by itself.
+pub fn open_window_if_closed(data_folder: &Path) -> Result<()> {
+    if inbox::lock(data_folder)?.is_none() {
+        return Ok(());
+    }
+    let program = std::env::current_exe().context("Could not find out where Downspout is")?;
+    // Started through the system, the app belongs to the Dock and not to the browser.
+    let app = program.ancestors().find(|folder| folder.extension().is_some_and(|ending| ending == "app"));
+    let mut command = match app.filter(|_| cfg!(target_os = "macos")) {
+        Some(app) => {
+            let mut command = Command::new("/usr/bin/open");
+            command.arg(app);
+            command
+        }
+        None => Command::new(&program),
+    };
+    // Its own group, so that it does not end with the browser.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(windows)]
+    {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        std::os::windows::process::CommandExt::creation_flags(
+            &mut command,
+            DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB,
+        );
+    }
+    let started = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    started.context("Could not open Downspout")?;
+    Ok(())
+}
+
+/// None at the end of the input. A message begins with its length, in the byte order of the computer.
+fn read_message(input: &mut impl Read) -> Result<Option<Vec<u8>>> {
+    let mut length = [0; 4];
+    match input.read_exact(&mut length) {
+        Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(None),
+        result => result?,
+    }
+    let length = u32::from_ne_bytes(length);
+    ensure!(length <= LONGEST_MESSAGE, "The message is too long");
+    let mut message = vec![0; length as usize];
+    input.read_exact(&mut message)?;
+    Ok(Some(message))
+}
+
+fn write_message(output: &mut impl Write, message: &Value) -> Result<()> {
+    let message = message.to_string();
+    output.write_all(&u32::try_from(message.len())?.to_ne_bytes())?;
+    output.write_all(message.as_bytes())?;
+    Ok(output.flush()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_go_there_and_back() {
+        let mut pipe = Vec::new();
+        write_message(&mut pipe, &json!({ "kind": "hello" })).unwrap();
+        let mut input = pipe.as_slice();
+        assert_eq!(read_message(&mut input).unwrap().unwrap(), br#"{"kind":"hello"}"#);
+        assert!(read_message(&mut input).unwrap().is_none());
+        assert!(read_message(&mut u32::MAX.to_ne_bytes().as_slice()).is_err());
+    }
+
+    #[test]
+    fn only_web_addresses_come_in() {
+        let folder = std::env::temp_dir().join(format!("downspout-browser-{}", std::process::id()));
+        for wrong in [r#"{"kind":"add","url":"file:///etc/passwd"}"#, r#"{"kind":"delete"}"#, "[]", "x"] {
+            assert!(answer(wrong.as_bytes(), &folder).is_err(), "{wrong}");
+        }
+        assert_eq!(answer(br#"{"kind":"hello"}"#, &folder).unwrap()["ok"], true);
+        assert!(!folder.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_browsers_that_are_there_are_connected() {
+        let home = std::env::temp_dir().join(format!("downspout-home-{}", std::process::id()));
+        let folder_of = |browser: &Browser| {
+            home.join(if cfg!(target_os = "macos") { browser.mac } else { browser.linux })
+        };
+        let [chrome, .., firefox] = &BROWSERS;
+        for browser in [chrome, firefox] {
+            fs::create_dir_all(folder_of(browser)).unwrap();
+        }
+        let connected = connect_program(Path::new("/apps/downspout"), &home, &home).unwrap();
+        assert_eq!(connected, ["Chrome", "Firefox"]);
+        let file = folder_of(chrome).join("NativeMessagingHosts/app.downspout.host.json");
+        let manifest: Value = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(manifest["path"], "/apps/downspout");
+        assert_eq!(manifest["allowed_origins"][0], CHROMIUM_ORIGIN);
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_browser_is_told_from_a_person() {
+        assert!(is_called_by_browser(CHROMIUM_ORIGIN));
+        assert!(is_called_by_browser("/home/me/.mozilla/native-messaging-hosts/app.downspout.host.json"));
+        assert!(!is_called_by_browser("https://a.example/x.zip"));
+    }
+}

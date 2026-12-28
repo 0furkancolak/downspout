@@ -46,3 +46,7 @@ strip = true
 
 [dev-dependencies]
 tokio = { version = "1", features = ["io-util"] }
+
+[profile.dev]
+# With debug information the build takes many gigabytes.
+debug = false
