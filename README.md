@@ -1,1 +1,71 @@
-# downspout
+<div align="center">
+
+<img src="brand/logo/app-icon.svg" width="112" alt="Logo of Downspout">
+
+<h1>Downspout</h1>
+
+A free download manager for macOS, Windows and Linux. It loads a file over several connections, and goes on where it stopped.
+
+English | [Türkçe](README.tr.md)
+
+</div>
+
+![The window of Downspout: a list of downloads, and the parts and the speed of the selected one](docs/downspout.png)
+
+## What it does
+
+- **Loads a file in parts.** Up to 16 connections share a file. When one is done, it takes over half of the longest part that is left.
+- **Goes on after a pause, a broken line or a restart.** If the file on the server changed in between, it starts again and never mixes the two.
+- **Takes the place of the browser's downloads.** Every download of Chrome, Edge, Brave, Vivaldi, Chromium or Firefox can go to Downspout, also from sites with a login. In Chromium browsers the downloads page opens Downspout.
+- **Keeps order.** A queue, a speed limit for all downloads together, hours in which it may download, and folders by kind of file.
+- **Checks the file.** Give it a SHA-256, and only the right file gets its name.
+- **Adds many at once.** Paste any text with addresses in it. `part[01-12].rar` stands for twelve files.
+
+There is no account, no advertising and no tracking. Downspout only talks to the servers that you download from.
+
+## How fast is it
+
+Measured with `tests/speed.rs`, from the start to the finished file:
+
+| Server | 1 connection | 8 connections |
+| --- | --- | --- |
+| Test server that gives each connection 4 MB/s | 4.0 MB/s | 31.5 MB/s |
+| cloud-images.ubuntu.com, 245 MB | 20.2 MB/s | 64.1 MB/s |
+| nodejs.org, 32 MB | 66.9 MB/s | 39.6 MB/s |
+
+More connections help when a server limits each one, or when it is far away. They cannot make a line faster than it is. The last row shows the other side: a small file from a fast server gains nothing. The numbers of the two real servers come from one run each on one machine, so yours will differ.
+
+```bash
+cargo test --release --test speed -- --nocapture --test-threads=1
+```
+
+## Connect the browser
+
+1. In Downspout open **Settings, Browsers** and choose **Connect browsers**.
+2. Choose **Show the extension**. In the browser open `chrome://extensions`, turn on developer mode, choose **Load unpacked** and pick that folder. Firefox loads it at `about:debugging`, until it is closed.
+3. Download as always. The button of the extension turns it off and on.
+
+A browser does not let an extension replace its downloads page. So the extension sees that the page opens, closes it and brings Downspout to the front. Private windows are left alone.
+
+## What it does not do
+
+- No FTP, BitTorrent or magnet links.
+- No videos out of streaming sites (HLS, DASH), and nothing with copy protection.
+- A download that begins by sending a form (POST) is asked for again as a plain address, and some servers refuse that. Turn the extension off for such a site.
+- On Linux the computer may go to sleep during a download. It goes on afterwards.
+
+## Build it
+
+You need the Rust version in `rust-toolchain.toml`, which `rustup` installs by itself. macOS also needs Xcode, and Linux the packages in `.github/workflows/ci.yml`.
+
+```bash
+cargo run --release
+```
+
+`packaging/package.sh` and `packaging/installers.sh` make the `.dmg`, the setup program for Windows, the `.deb` and the `.tar.gz`.
+
+## More
+
+[Design](docs/DESIGN.md) | [Safety](docs/SAFETY.md) | [Contributing](docs/CONTRIBUTING.md) | [Changes](CHANGELOG.md) | [Security](SECURITY.md)
+
+Apache-2.0, see [LICENSE](LICENSE). The window is made with [GPUI](https://www.gpui.rs).

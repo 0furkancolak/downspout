@@ -1,0 +1,6 @@
+# The pages are plain files. `wrangler deploy --domain <address>` puts them online.
+name = "downspout"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "public"
