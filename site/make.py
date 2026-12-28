@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the pages of the site into site/public/, in Turkish at / and in English at /en/."""
+"""Writes the pages of the site into site/public/, in Turkish at / and in English at /en/.
 
+DOWNSPOUT_RELEASES, the address of the releases, puts a link to them in the place of the line that says they are to come.
+"""
+
+import os
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent / "public"
@@ -12,9 +16,10 @@ TEXTS = {
         "head": "Dosyalar daha hızlı insin, yarım kalmasın",
         "lead": "Downspout dosyayı aynı anda birkaç bağlantıyla indirir ve kaldığı yerden devam eder. macOS, Windows ve Linux için ücretsizdir.",
         "soon": "İlk sürüm hazırlanıyor. İndirme bağlantıları burada olacak.",
+        "load": "Downspout'u indir",
         "shot": "Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı",
         "speed": "Ne kadar hızlı?",
-        "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantının en iyi, Downspout'un en kötü ölçümü:",
+        "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantının en iyi, otomatik ayardaki Downspout'un en kötü ölçümü:",
         "rows": [("Tek bağlantı", 51, "51 MB/s"), ("Downspout", 384, "384 MB/s")],
         "speed_note": "Kazanç, sunucu her bağlantıyı sınırladığında büyüktür. Hızlı bir sunucudaki küçük dosyada kazanç olmaz ve hiçbir program hattınızı hızlandıramaz.",
         "points": [
@@ -30,9 +35,10 @@ TEXTS = {
         "head": "Faster downloads that never have to start over",
         "lead": "Downspout loads a file over several connections at once and goes on where it stopped. Free for macOS, Windows and Linux.",
         "soon": "The first version is on its way. The downloads will be here.",
+        "load": "Download Downspout",
         "shot": "The window of Downspout: a list of downloads, and the parts and the speed of the selected one",
         "speed": "How fast is it?",
-        "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. The best run of one connection against the worst of Downspout:",
+        "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. The best run of one connection against the worst of Downspout with its automatic setting:",
         "rows": [("1 connection", 51, "51 MB/s"), ("Downspout", 384, "384 MB/s")],
         "speed_note": "The gain is large when a server limits each connection. A small file from a fast server gains nothing, and no program can make your line faster.",
         "points": [
@@ -71,7 +77,10 @@ dd{margin:0}
 @media(max-width:560px){dl div{grid-template-columns:1fr auto;gap:4px 16px}dl .bar{grid-row:2;grid-column:1/-1}}
 """
 
+releases = os.environ.get("DOWNSPOUT_RELEASES")
+
 for language, text in TEXTS.items():
+    soon = f'<a href="{releases}">{text["load"]}</a>' if releases else text["soon"]
     most = max(value for _, value, _ in text["rows"])
     rows = "".join(
         f'<div><dt>{name}</dt><dd class="bar"><i style="width:{value / most:.1%}"></i></dd><dd class="number">{label}</dd></div>'
@@ -94,7 +103,7 @@ for language, text in TEXTS.items():
 <main>
 <h1>{text["head"]}</h1>
 <p class="lead">{text["lead"]}</p>
-<p class="soon">{text["soon"]}</p>
+<p class="soon">{soon}</p>
 <img class="shot" src="{base}downspout.png" width="2240" height="1440" alt="{text["shot"]}">
 <h2>{text["speed"]}</h2>
 <p>{text["speed_text"]}</p>
