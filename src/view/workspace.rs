@@ -81,6 +81,11 @@ impl Workspace {
             cx.notify();
         });
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t("Search")));
+        // The field keeps its words, so a new language has to reach it.
+        cx.observe_global_in::<Settings>(window, |workspace, window, cx| {
+            workspace.search.update(cx, |search, cx| search.set_placeholder(t("Search"), window, cx));
+        })
+        .detach();
         let searched = cx.subscribe(&search, |workspace: &mut Self, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
                 workspace.narrow(cx);
