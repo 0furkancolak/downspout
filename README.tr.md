@@ -47,10 +47,10 @@ Internet Download Manager 6.43 ile, onun varsayılan ayarlarıyla, kiralık bir 
 
 | Dosya | Downspout, otomatik | Internet Download Manager |
 | --- | --- | --- |
-| 4,08 GB | 117, 120 ve 117 MB/s | 78, 87 ve 91 MB/s |
-| 608 MB | 164, 167 ve 176 MB/s | 74, 86 ve 77 MB/s |
+| 4,08 GB | 265, 358 ve 444 MB/s | 82, 76 ve 72 MB/s |
+| 608 MB | 203, 188 ve 207 MB/s | 74, 92 ve 90 MB/s |
 
-Bu, büyük dosyada 1,4 kat, küçüğünde 2,1 kat hız demektir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
+4,08 GB'lık dosya ortalama 12 saniyede, diğer programda 53 saniyede hazırdı. Sistem bundan sonra belleğindekini diske yazmayı sürdürür. Son bayt diske inene kadar 28'e karşı 61 saniye geçti, yani 2,1 kat hız. Küçük dosyada bu 6'ya karşı 11 saniyedir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
 
 Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 
