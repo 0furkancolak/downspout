@@ -449,6 +449,64 @@ async fn removing_a_running_download_leaves_nothing_behind() {
     assert!(trial.engine.shown().is_empty());
 }
 
+/// Otherwise a long download finds the disk full at its end.
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn the_place_for_the_whole_file_is_taken_first_and_given_back() {
+    let server = Server { pause: Duration::from_millis(20), ..Server::default() };
+    let (_server, url) = server.start(40 * MB).await;
+    let trial = Trial::new("place");
+    let id = trial.engine.add(wish(&url)).unwrap();
+    let shown = trial.wait("the first bytes", |shown| shown.received > 0).await;
+    assert!(shown.received < 20 * MB as u64);
+    let partial = trial.folder.join("files/film.bin.part");
+    assert!(downspout::platform::allocated(&partial).unwrap() >= 40 * MB as u64);
+    trial.engine.remove(&[id], false).unwrap();
+    while partial.exists() {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// `DOWNSPOUT_SMALL_DISK` is a folder on a disk with about 300 MB.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a small disk"]
+async fn a_small_disk_takes_what_fits_and_says_so_before_it_begins() {
+    let disk = PathBuf::from(std::env::var("DOWNSPOUT_SMALL_DISK").unwrap());
+    let server = Server { pause: Duration::from_millis(20), ..Server::default() };
+    let (_server, url) = server.start(120 * MB).await;
+    let trial = Trial::new("small");
+    let on_disk = |url: &str| Wish { folder: Some(disk.clone()), ..wish(url) };
+    let first = trial.engine.add(on_disk(&url)).unwrap();
+    trial.wait("the first bytes", |shown| shown.received > 0).await;
+    // Hardly anything of the first is here, and still there is no room for a second one.
+    let second = trial.engine.add(on_disk(&format!("{url}?again"))).unwrap();
+    let find = |id| trial.engine.shown().into_iter().find(|shown| shown.download.id == id).unwrap();
+    let until = async |id, state| {
+        let begin = std::time::Instant::now();
+        while find(id).download.state != state {
+            assert!(
+                begin.elapsed() < Duration::from_secs(20),
+                "{state:?} {:?}",
+                trial
+                    .engine
+                    .shown()
+                    .iter()
+                    .map(|s| (s.download.id, s.download.state, s.download.error.clone()))
+                    .collect::<Vec<_>>()
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    until(second, State::Failed).await;
+    let error = find(second).download.error.unwrap();
+    assert!(error.starts_with("The file needs 125.8 MB, and the disk has"), "{error}");
+    assert_ne!(find(first).download.state, State::Failed);
+    trial.engine.remove(&[first], false).unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    trial.engine.resume(&[second]);
+    until(second, State::Finished).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_speed_limit_holds_for_all_connections_together() {
     let (_, url) = Server::default().start(2 * MB).await;

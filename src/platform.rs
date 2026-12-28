@@ -92,10 +92,66 @@ pub fn free_space(folder: &Path) -> io::Result<u64> {
     }
 }
 
+/// Gives the file its size, and where the system can do that at once also the place on the disk, so that nothing else
+/// takes it meanwhile. Fails when there is no room. The place is free again when the file is deleted.
+pub fn reserve(file: &fs::File, size: u64) -> io::Result<()> {
+    #[cfg(unix)]
+    if size > 0 {
+        use rustix::io::Errno;
+        match rustix::fs::fallocate(file, rustix::fs::FallocateFlags::empty(), 0, size) {
+            Ok(()) => return Ok(()),
+            Err(error) if [Errno::NOSPC, Errno::DQUOT, Errno::FBIG].contains(&error) => {
+                return Err(error.into());
+            }
+            // This disk cannot promise it.
+            Err(_) => {}
+        }
+    }
+    allow_holes(file);
+    file.set_len(size)
+}
+
+/// How much of the disk a file has already. Less than its size when it has holes.
+pub fn allocated(file: &Path) -> io::Result<u64> {
+    #[cfg(unix)]
+    return Ok(std::os::unix::fs::MetadataExt::blocks(&fs::metadata(file)?) * 512);
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt as _;
+        let name: Vec<u16> = file.as_os_str().encode_wide().chain([0]).collect();
+        let mut high = 0;
+        // SAFETY: the name ends with a zero, and both live until the call returns.
+        let low = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetCompressedFileSizeW(name.as_ptr(), &mut high)
+        };
+        if low == u32::MAX {
+            let error = io::Error::last_os_error();
+            if error.raw_os_error() != Some(0) {
+                return Err(error);
+            }
+        }
+        Ok(u64::from(high) << 32 | u64::from(low))
+    }
+}
+
+/// Whether two folders share their free space.
+pub fn is_same_disk(one: &Path, other: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        let disk =
+            |folder: &Path| fs::metadata(folder).ok().map(|data| std::os::unix::fs::MetadataExt::dev(&data));
+        disk(one) == disk(other)
+    }
+    #[cfg(windows)]
+    {
+        one.components().next() == other.components().next()
+    }
+}
+
 /// Without this Windows fills everything before a place with zeros when a connection writes there first, so that most of
 /// a file is written twice. A disk that knows no holes only stays slower. The other systems leave holes by themselves.
 #[cfg_attr(unix, expect(unused_variables))]
-pub fn allow_holes(file: &fs::File) {
+fn allow_holes(file: &fs::File) {
     #[cfg(windows)]
     {
         use std::{

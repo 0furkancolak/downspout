@@ -7,6 +7,7 @@
 use std::{
     fs::File,
     io,
+    net::SocketAddr,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -15,7 +16,7 @@ use reqwest::{
     Client, RequestBuilder, Response, StatusCode, Url,
     header::{
         ACCEPT_ENCODING, ACCEPT_RANGES, AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
-        COOKIE, ETAG, HeaderName, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, USER_AGENT,
+        COOKIE, ETAG, HeaderName, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, SERVER, USER_AGENT,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -346,6 +347,27 @@ pub struct Live {
     usual: Mutex<f64>,
     /// The seconds between a question and the begin of its answer.
     answer: Mutex<f64>,
+    story: Mutex<Story>,
+}
+
+/// What happened on the way, for those who want to know.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Story {
+    /// Who answers in the end, after all redirects.
+    pub host: String,
+    pub address: Option<SocketAddr>,
+    /// What the server says it is.
+    pub software: Option<String>,
+    /// From a question to the begin of its answer.
+    pub answer: Duration,
+    pub questions: u32,
+    /// Connections that were far slower than the others.
+    pub replaced: u32,
+    /// Work taken from a silent connection.
+    pub taken_over: u32,
+    pub broken: u32,
+    /// The most at the same time.
+    pub connections: usize,
 }
 
 /// For the window: where it begins, how far it is, where it ends, and whether a connection works on it.
@@ -355,9 +377,24 @@ pub struct Stretch {
     pub next: u64,
     pub end: u64,
     pub is_active: bool,
+    /// Bytes in a second since its last question.
+    pub speed: u64,
 }
 
 impl Live {
+    pub fn story(&self) -> Story {
+        let answer = Duration::from_secs_f64(*self.answer.lock().unwrap());
+        Story { answer, ..self.story.lock().unwrap().clone() }
+    }
+
+    pub fn note_answer(&self, response: &Response) {
+        let mut story = self.story.lock().unwrap();
+        story.questions += 1;
+        story.host = response.url().host_str().unwrap_or_default().to_owned();
+        story.address = response.remote_addr();
+        story.software = text_of(response, SERVER);
+    }
+
     pub fn set(&self, parts: &[Part]) {
         *self.parts.lock().unwrap() = parts.iter().map(|part| LivePart::new(*part, false)).collect();
     }
@@ -378,6 +415,8 @@ impl Live {
             next: part.next,
             end: part.saved.end,
             is_active: part.is_taken,
+            speed: ((part.next - part.since.1) as f64 / part.since.0.elapsed().as_secs_f64().max(0.001))
+                as u64,
         });
         stretches.collect()
     }
@@ -442,6 +481,7 @@ impl Live {
                     part.heard.elapsed() >= start.max(TAKEOVER) * 2u32.pow(part.takeovers.min(6))
                 };
                 let (silent, part) = numbered().find(|(_, part)| is_silent(part))?;
+                self.story.lock().unwrap().taken_over += 1;
                 (silent, part.next, part.takeovers + 1)
             };
         let from = &mut parts[from];
@@ -479,6 +519,8 @@ impl Live {
         part.asked = if left < piece + piece / 2 { part.saved.end } else { part.next + piece };
         part.heard = Instant::now();
         part.since = (part.heard, part.next);
+        let mut story = self.story.lock().unwrap();
+        story.connections = story.connections.max(connections as usize);
         *part
     }
 
@@ -666,11 +708,13 @@ impl Transfer {
                 }
                 Ok(Ended::Lame) => {
                     replacements += 1;
+                    self.live.story.lock().unwrap().replaced += 1;
                     continue;
                 }
                 Err(Failure::Passing(text, wait)) if self.is_resumable => (text, wait),
                 Err(failure) => return Err(failure),
             };
+            self.live.story.lock().unwrap().broken += 1;
             let part = self.live.part(index);
             if part.saved.written > before {
                 failures = 0;
@@ -731,6 +775,7 @@ impl Transfer {
         let begin = Instant::now();
         let response = send(request).await?;
         self.live.answered(begin.elapsed());
+        self.live.note_answer(&response);
         if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
             return Err(Failure::Changed);
         }
@@ -840,6 +885,9 @@ impl Transfer {
                 self.live.wrote(index, bytes);
                 writer.spare = spare;
                 Ok(())
+            }
+            Ok(Err(error)) if error.kind() == io::ErrorKind::StorageFull => {
+                Err(Failure::Final("The disk is full. Make room, and then resume the download.".into()))
             }
             Ok(Err(error)) => Err(Failure::Final(format!("Could not write the file: {error}"))),
             Err(error) => Err(Failure::Final(error.to_string())),

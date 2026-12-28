@@ -7,10 +7,10 @@ pub mod transfer;
 use std::{
     collections::VecDeque,
     fs,
-    io::Read as _,
+    io::{self, Read as _},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result, bail};
@@ -23,7 +23,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{files, platform};
 use limit::Limiter;
 use name::Category;
-use transfer::{Failure, Head, Live, Part, Secrets, Source, Stretch, Transfer, whole};
+use transfer::{Failure, Head, Live, Part, Secrets, Source, Story, Stretch, Transfer, whole};
 
 const LIST: &str = "downloads.json";
 
@@ -38,6 +38,9 @@ const SPEEDS_AVERAGED: usize = 6;
 
 /// How often a running download notes on the disk how far it is.
 const CHECKPOINT: Duration = Duration::from_secs(5);
+
+/// Left alone on the disk, because systems get into trouble without any room.
+const SPARE: u64 = 100_000_000;
 
 /// For a server that does not answer at all, before the download counts as failed.
 const FIRST_TRIES: u32 = 4;
@@ -92,6 +95,12 @@ pub struct Download {
     pub added: i64,
     #[serde(default)]
     pub finished: Option<i64>,
+    /// How long it has been loading, without the pauses.
+    #[serde(default)]
+    pub milliseconds: u64,
+    /// The highest speed that was shown.
+    #[serde(default)]
+    pub peak: u64,
     #[serde(default)]
     pub error: Option<String>,
 }
@@ -115,7 +124,14 @@ impl Download {
         self.file().map(|file| name::partial(&file))
     }
 
+    /// What it will still take from the disk. Nothing where all of its place is reserved.
+    fn missing(&self) -> u64 {
+        let Some(file) = self.partial_file().filter(|_| !self.parts.is_empty()) else { return 0 };
+        platform::allocated(&file).map_or(0, |taken| self.size.unwrap_or(0).saturating_sub(taken))
+    }
+
     fn forget_progress(&mut self) {
+        (self.milliseconds, self.peak) = (0, 0);
         self.parts.clear();
         self.size = None;
         self.is_resumable = None;
@@ -164,6 +180,10 @@ pub struct Shown {
     pub speed: u64,
     pub connections: usize,
     pub stretches: Vec<Stretch>,
+    /// How long it has been loading, without the pauses.
+    pub time: Duration,
+    /// None until it began since the app was opened.
+    pub story: Option<Story>,
 }
 
 impl Shown {
@@ -173,6 +193,12 @@ impl Shown {
     }
 
     /// From 0 to 1.
+    /// Bytes in a second over the whole time.
+    pub fn average(&self) -> Option<u64> {
+        let time = self.time.as_secs_f64();
+        (time > 0. && self.received > 0).then(|| (self.received as f64 / time) as u64)
+    }
+
     pub fn progress(&self) -> Option<f32> {
         match (self.download.state, self.download.size) {
             (State::Finished, _) => Some(1.),
@@ -187,6 +213,7 @@ struct Running {
     live: Arc<Live>,
     task: Option<JoinHandle<()>>,
     received: u64,
+    begun: Instant,
 }
 
 struct Entry {
@@ -195,11 +222,13 @@ struct Entry {
     running: Option<Running>,
     /// Bytes in each tick, the newest last.
     speeds: VecDeque<u64>,
+    /// Of the last time it ran.
+    story: Option<Story>,
 }
 
 impl Entry {
     fn new(download: Download, secrets: Secrets) -> Self {
-        Self { download, secrets, running: None, speeds: VecDeque::new() }
+        Self { download, secrets, running: None, speeds: VecDeque::new(), story: None }
     }
 
     fn received(&self) -> u64 {
@@ -240,6 +269,21 @@ struct List {
 }
 
 impl List {
+    /// What the other downloads have not taken from the disk yet belongs to them all the same.
+    fn check_room(&self, id: u64, folder: &Path, needed: u64) -> Result<()> {
+        // A disk that does not say how much is free may still have room.
+        let Ok(free) = platform::free_space(folder) else { return Ok(()) };
+        let others = self.entries.iter().map(|entry| &entry.download).filter(|other| {
+            let is_here = |other: &PathBuf| platform::is_same_disk(other, folder);
+            other.id != id && other.state != State::Finished && other.folder.as_ref().is_some_and(is_here)
+        });
+        let promised: u64 = others.map(Download::missing).sum();
+        let left = free.saturating_sub(promised).saturating_sub(SPARE);
+        let (size, left_text) = (crate::format::bytes(needed), crate::format::bytes(left));
+        anyhow::ensure!(needed <= left, "The file needs {size}, and the disk has {left_text} left");
+        Ok(())
+    }
+
     fn entry(&mut self, id: u64) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|entry| entry.download.id == id)
     }
@@ -332,10 +376,14 @@ impl Engine {
                         next: part.written,
                         end: part.end,
                         is_active: false,
+                        speed: 0,
                     };
                     parts.map(still).collect()
                 }
             },
+            time: Duration::from_millis(entry.download.milliseconds)
+                + entry.running.as_ref().map_or(Duration::ZERO, |running| running.begun.elapsed()),
+            story: entry.running.as_ref().map(|running| running.live.story()).or_else(|| entry.story.clone()),
             download: entry.download.clone(),
         });
         shown.collect()
@@ -410,6 +458,8 @@ impl Engine {
                 sha256,
                 added: now(),
                 finished: None,
+                milliseconds: 0,
+                peak: 0,
                 error: None,
             };
             list.entries.push(Entry::new(download, secrets));
@@ -589,7 +639,7 @@ impl Engine {
             let work = self.clone().work(entry.download.id, cancel.clone(), Arc::clone(&live));
             let received = live.received();
             let task = Some(self.0.runtime.spawn(work));
-            entry.running = Some(Running { cancel, live, task, received });
+            entry.running = Some(Running { cancel, live, task, received, begun: Instant::now() });
         }
     }
 
@@ -601,8 +651,12 @@ impl Engine {
         };
         self.change(|list| {
             let Some(entry) = list.entry(id) else { return };
-            entry.running = None;
+            let running = entry.running.take();
             let download = &mut entry.download;
+            if let Some(running) = running {
+                download.milliseconds += running.begun.elapsed().as_millis() as u64;
+                entry.story = Some(running.live.story());
+            }
             if result.is_ok() {
                 download.state = State::Finished;
                 download.finished = Some(now());
@@ -687,10 +741,10 @@ impl Engine {
         let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
         let source = Source { url, page: download.page.clone(), secrets };
 
-        let (file, first) = match open_partial(&download) {
+        let (file, first, is_new) = match open_partial(&download) {
             Some(file) => {
                 live.set(&download.parts);
-                (file, None)
+                (file, None, false)
             }
             None => {
                 self.forget_file(id);
@@ -701,8 +755,9 @@ impl Engine {
                 head.is_resumable &= !download.refuses_parts;
                 let file = self.prepare(id, &head).map_err(|error| Failure::Final(format!("{error:#}")))?;
                 live.set(&[whole(head.size)]);
+                live.note_answer(&response);
                 self.0.changed.send_replace(());
-                (file, Some(response))
+                (file, Some(response), true)
             }
         };
         let (size, validator, is_resumable) = {
@@ -711,6 +766,7 @@ impl Engine {
             (download.size, download.validator.clone(), download.is_resumable == Some(true))
         };
         let file = Arc::new(file);
+        self.reserve(id, &file, size, is_new).await?;
         let transfer = Transfer {
             client: self.0.client.clone(),
             source,
@@ -758,12 +814,8 @@ impl Engine {
         });
         fs::create_dir_all(&folder)
             .with_context(|| format!("Could not make the folder {}", folder.display()))?;
-        if let (Some(size), Ok(free)) = (head.size, platform::free_space(&folder))
-            && size > free
-        {
-            let (size, free) = (crate::format::bytes(size), crate::format::bytes(free));
-            bail!("The file needs {size}, and the disk has {free} left");
-        }
+        list.check_room(id, &folder, head.size.unwrap_or(0))?;
+        let download = &mut list.entry(id).context("The download is not in the list any more")?.download;
         let is_taken = |path: &Path| name::exists(path) || name::exists(&name::partial(path));
         let name = name::free_name(&folder, &wanted, is_taken);
         let partial = name::partial(&folder.join(&name));
@@ -780,11 +832,38 @@ impl Engine {
         // Also for one that cannot continue: it says that the file is ours.
         download.parts = vec![whole(head.size)];
         list.has_unsaved = true;
-        platform::allow_holes(&file);
-        if let Some(size) = head.size {
-            file.set_len(size).context("Could not make room for the file")?;
-        }
         Ok(file)
+    }
+
+    /// Takes the whole place on the disk before the first byte, so that a long download does not find the disk full
+    /// at its end. One that goes on may have been begun on a disk or by a version that did not do that.
+    async fn reserve(
+        &self,
+        id: u64,
+        file: &Arc<fs::File>,
+        size: Option<u64>,
+        is_new: bool,
+    ) -> Result<(), Failure> {
+        let Some(size) = size else { return Ok(()) };
+        if !is_new {
+            let mut list = self.list();
+            let Some(download) = list.entry(id).map(|entry| entry.download.clone()) else { return Ok(()) };
+            let folder = download.folder.clone().unwrap_or_default();
+            list.check_room(id, &folder, download.missing())
+                .map_err(|error| Failure::Final(format!("{error:#}")))?;
+            // macOS would reserve it a second time.
+            if cfg!(target_os = "macos") {
+                return Ok(());
+            }
+        }
+        // Some disks fill the place with zeros, which takes a while.
+        let file = Arc::clone(file);
+        let reserved = tokio::task::spawn_blocking(move || platform::reserve(&file, size)).await;
+        let Err(error) = reserved.map_err(io::Error::other).flatten() else { return Ok(()) };
+        if is_new {
+            self.forget_file(id);
+        }
+        Err(Failure::Final(format!("Could not make room for the file: {error}")))
     }
 
     /// The bytes first and then the note about them, so that after a power cut the note never promises too much.
@@ -858,6 +937,7 @@ async fn tick(engine: std::sync::Weak<Inner>) {
                 if entry.speeds.len() > SPEEDS_KEPT {
                     entry.speeds.pop_front();
                 }
+                entry.download.peak = entry.download.peak.max(entry.speed());
             }
             list.entries.iter().any(|entry| entry.running.is_some())
         };
