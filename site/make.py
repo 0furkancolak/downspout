@@ -19,8 +19,8 @@ TEXTS = {
         "load": "Downspout'u indir",
         "shot": "Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı",
         "speed": "Ne kadar hızlı?",
-        "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantının en iyi, otomatik ayardaki Downspout'un en kötü ölçümü:",
-        "rows": [("Tek bağlantı", 91, "91 MB/s"), ("Downspout", 464, "464 MB/s")],
+        "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantı ve otomatik ayardaki Downspout, üçer ölçümün ortalaması:",
+        "rows": [("Tek bağlantı", 67, "67 MB/s"), ("Downspout", 476, "476 MB/s")],
         "speed_note": "Kazanç, sunucu her bağlantıyı sınırladığında büyüktür. Hızlı bir sunucudaki küçük dosyada kazanç olmaz ve hiçbir program hattınızı hızlandıramaz.",
         "points": [
             ("Tarayıcının indirmeleri burada", "Eklentiyle Chrome, Edge, Brave, Vivaldi ve Firefox indirmeleri Downspout'a gelir. Chromium tabanlı tarayıcılarda indirilenler sayfası da Downspout'u açar."),
@@ -41,8 +41,8 @@ TEXTS = {
         "load": "Download Downspout",
         "shot": "The window of Downspout: a list of downloads, and the parts and the speed of the selected one",
         "speed": "How fast is it?",
-        "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. The best run of one connection against the worst of Downspout with its automatic setting:",
-        "rows": [("1 connection", 91, "91 MB/s"), ("Downspout", 464, "464 MB/s")],
+        "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. One connection and Downspout with its automatic setting, the average of three runs each:",
+        "rows": [("1 connection", 67, "67 MB/s"), ("Downspout", 476, "476 MB/s")],
         "speed_note": "The gain is large when a server limits each connection. A small file from a fast server gains nothing, and no program can make your line faster.",
         "points": [
             ("Your browser's downloads, here", "With the extension, downloads of Chrome, Edge, Brave, Vivaldi and Firefox go to Downspout. In Chromium browsers the downloads page opens it too."),
