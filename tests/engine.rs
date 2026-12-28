@@ -221,7 +221,8 @@ const MB: usize = 1024 * 1024;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn several_connections_give_one_whole_file() {
-    let (server, url) = Server { pause: Duration::from_millis(2), ..Server::default() }.start(20 * MB).await;
+    // Slow enough that all still have work when they are counted. Towards the end some have none left.
+    let (server, url) = Server { pause: Duration::from_millis(20), ..Server::default() }.start(20 * MB).await;
     let trial = Trial::new("whole");
     trial.engine.add(wish(&url)).unwrap();
     let most = std::cell::Cell::new(0);
