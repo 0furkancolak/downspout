@@ -346,3 +346,45 @@ async fn a_real_stream() {
         println!("complaints: {:?}", String::from_utf8_lossy(&output.unwrap().stderr));
     }
 }
+
+/// With a yt-dlp that says what the real one says about YouTube, only that the files are here.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs ffmpeg and python3"]
+async fn youtube_only_says_where_the_files_are() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let trial =
+        start("youtube", 18475, 0, &format!("{FILM} -seg_duration 2 -single_file 1 -f dash film.mpd"));
+    let file = |id: u32, ext: &str, picture: &str, sound: &str, name: &str, height: &str| {
+        format!(
+            r#"{{"format_id": "{id}", "ext": "{ext}", "vcodec": "{picture}", "acodec": "{sound}", "height": {height},
+            "tbr": 500.5, "protocol": "https", "url": "{}{name}", "http_headers": {{"User-Agent": "Test"}}}}"#,
+            trial.site
+        )
+    };
+    let formats = [
+        file(140, "m4a", "none", "mp4a.40.2", "film-stream1.mp4", "null"),
+        file(134, "mp4", "avc1.4d401e", "none", "film-stream0.mp4", "360"),
+    ];
+    let about = format!(r#"{{"title": "From there", "duration": 12, "formats": [{}]}}"#, formats.join(","));
+    let programs = trial.folder.join("programs");
+    std::fs::create_dir_all(&programs).unwrap();
+    std::fs::write(trial.folder.join("about.json"), about).unwrap();
+    let script = format!("#!/bin/sh\ncat '{}'\n", trial.folder.join("about.json").display());
+    std::fs::write(programs.join("yt-dlp"), script).unwrap();
+    std::fs::set_permissions(programs.join("yt-dlp"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let run = |arguments: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_downspout"));
+        let path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap());
+        command.env("PATH", path).env("DOWNSPOUT_DATA_DIR", trial.folder.join("other")).args(arguments);
+        let output = command.arg("--folder").arg(trial.folder.join("here")).output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        PathBuf::from(String::from_utf8(output.stdout).unwrap().trim_end())
+    };
+    let video = run(&["get", "https://www.youtube.com/watch?v=abc"]);
+    assert_eq!(video.file_name().unwrap(), "From there.mp4");
+    trial.judge(&video, "film.mpd", &["v:0", "a:0"]);
+    check_times(&video, 12.);
+    let sound = run(&["get", "https://youtu.be/abc", "--quality", "audio"]);
+    assert!(sound.extension().unwrap() == "m4a" && streams(&sound).len() == 1);
+}

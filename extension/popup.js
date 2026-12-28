@@ -1,7 +1,7 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const HOST = "app.downspout.host";
-/** Pages that give their videos only to their own player. */
-const ONLY_THERE = /^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be)\//;
+/** Its videos are found by the address of the page. */
+const YOUTUBE = /^https?:\/\/([^/]+\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/.)/;
 /** Names that say nothing about the video. */
 const EMPTY_NAME = /^(master|index|playlist|manifest|main|video|stream|chunklist|prog_index|hls|dash)?[\d_.-]*$/i;
 const $ = (id) => document.getElementById(id);
@@ -212,15 +212,12 @@ async function look() {
   for (const { url } of played) files.delete(url);
   showFiles([...files.values()], tab.url);
   if (!app) return;
+  if (YOUTUBE.test(tab.url)) return showQualities(tab.url, tab);
   const stream = played.find(({ kind }) => kind === "stream");
   if (stream) return showQualities(stream.url, tab);
   if (!results.some((result) => result.hasVideo) || played.length > 0) return;
   $("video").hidden = false;
   $("videoTitle").textContent = say("video");
-  if (ONLY_THERE.test(tab.url)) {
-    $("videoState").textContent = say("onlyThere");
-    return;
-  }
   // Nothing has been played yet. The app can look into the page, which loads it once more, so the person decides.
   $("videoState").textContent = say("playFirst");
   const button = make("button", say("choose"));

@@ -32,28 +32,48 @@ Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla ko
 
 ## Ne kadar hızlı
 
-Herkese açık sunuculardan dosyalar, veri merkezi hattında, sırayla ikişer ya da üçer ölçüm. Sayılar MB/s cinsinden ortalamadır:
+### Dosyalar
 
-| Dosya | Downspout, otomatik | aria2, 16 bağlantı |
-| --- | --- | --- |
-| releases.ubuntu.com, 4,08 GB | 530 | 517 |
-| repo.anaconda.com, 1,1 GB | 333 | 506 |
-| cloud-images.ubuntu.com, 608 MB | 186 | 170 |
-| nodejs.org, 32 MB | 76 | 40 |
-| dl.google.com, 31 MB | 36 | 37 |
+Herkese açık sunuculardan, veri merkezi hattında, sırayla üçer ölçüm, programın başlamasından bitişine kadar. Sayılar MB/s cinsinden ortalamadır:
 
-curl tek bağlantıyla ilk dosyada 89 ve 96 MB/s aldı. Yani Downspout tek bağlantıdan çok daha hızlıdır. Çok bağlantı kullanan başka iyi bir programın yanında ise sonuç sunucuya göre değişir.
+| Dosya | Downspout, otomatik | aria2, 16 bağlantı | curl, tek bağlantı |
+| --- | --- | --- | --- |
+| releases.ubuntu.com, 4,08 GB | 476 | 500 | 67 |
+| repo.anaconda.com, 1,1 GB | 240 | 452 | 107 |
+| cloud-images.ubuntu.com, 608 MB | 167 | 156 | 22 |
+| nodejs.org, 32 MB | 41 | 39 | 56 |
+| dl.google.com, 31 MB | 34 | 30 | 58 |
 
-Internet Download Manager 6.43 ile, onun varsayılan ayarlarıyla, kiralık bir Windows Server 2022 makinesinde, sırayla üçer ölçüm:
+Büyük dosyalar tek bağlantıya göre 2 ile 8 kat arası hızlı iner. Çok bağlantı kullanan iyi bir program olan aria2'nin yanında sonuç sunucuya göre değişir: ikisinde yaklaşık başa baş, birinde aria2 çok daha hızlıdır. Hızlı bir sunucudaki küçük dosya tek bağlantıyla daha çabuk iner.
 
-| Dosya | Downspout, otomatik | Internet Download Manager |
-| --- | --- | --- |
-| 4,08 GB | 265, 358 ve 444 MB/s | 82, 76 ve 72 MB/s |
-| 608 MB | 203, 188 ve 207 MB/s | 74, 92 ve 90 MB/s |
+### Internet Download Manager ile
 
-4,08 GB'lık dosya ortalama 12 saniyede, diğer programda 53 saniyede hazırdı. Sistem bundan sonra belleğindekini diske yazmayı sürdürür. Son bayt diske inene kadar 28'e karşı 61 saniye geçti, yani 2,1 kat hız. Küçük dosyada bu 6'ya karşı 11 saniyedir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
+6.43 sürümü, kendi varsayılan ayarlarıyla, kiralık bir Windows Server 2022 makinesinde, sırayla üçer ölçüm:
 
-Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
+| | Downspout, otomatik | Internet Download Manager | |
+| --- | --- | --- | --- |
+| 4,08 GB, her ölçüm | 265, 358 ve 444 MB/s | 82, 76 ve 72 MB/s | |
+| 4,08 GB, ortalama hız | 356 MB/s | 77 MB/s | 4,6 kat |
+| 4,08 GB, dosya hazır | 12 sn | 53 sn | 4,4 kat |
+| 4,08 GB, son bayt diskte | 28 sn | 61 sn | 2,1 kat |
+| 608 MB, her ölçüm | 203, 188 ve 207 MB/s | 74, 92 ve 90 MB/s | |
+| 608 MB, ortalama hız | 199 MB/s | 85 MB/s | 2,3 kat |
+| 608 MB, son bayt diskte | 6 sn | 11 sn | 1,8 kat |
+
+Dosya, bir program onu açabildiğinde hazırdır. Sistem bundan sonra belleğindekini diske yazmayı sürdürür, bu yüzden son baytın diske inme süresi daha katı ölçüttür. Hızı hattın belirlediği yavaş bir ev bağlantısı için bunlar pek bir şey söylemez.
+
+### Parça parça videolar
+
+En iyi kalite, görüntü ve ses tek MP4'te, sırayla üçer ölçüm. Öteki program ffmpeg ile birlikte yt-dlp:
+
+| Video | Downspout | yt-dlp, aynı anda 16 parça | yt-dlp, varsayılan |
+| --- | --- | --- | --- |
+| HLS, 108 MB | 2,4 sn | 5,3 sn | 31,9 sn |
+| Bütün dosyalar halinde DASH, 1,69 GB | 5,7 sn | 19,4 sn | 23,5 sn |
+
+### Çok bağlantı mı, tek mi
+
+`tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 
 | Sunucu | 1 bağlantı | 8 bağlantı |
 | --- | --- | --- |
@@ -79,13 +99,15 @@ Tarayıcılar, eklentilerin indirilenler sayfasını değiştirmesine izin verme
 
 ## Videolar
 
-Pek çok sayfa videoyu yüzlerce küçük parça halinde oynatır, indirilecek tek bir dosya yoktur. Downspout parçaların listesini kendisi okur (HLS ve DASH), parçaları çok sayıda bağlantıyla indirir, görüntüyle sesi yeniden kodlamadan tek bir MP4'te birleştirir. Bunun için başka bir programa ihtiyaç duymaz.
+Pek çok sayfa videoyu yüzlerce küçük parça halinde oynatır, indirilecek tek bir dosya yoktur. Downspout parçaların listesini kendisi okur (HLS ve DASH), parçaları çok sayıda bağlantıyla indirir, görüntüyle sesi yeniden kodlamadan tek bir MP4'te birleştirir. YouTube dışında başka bir programa ihtiyaç duymaz.
 
 Videoyu oynatın, eklentinin düğmesine basın, kaliteyi ya da yalnızca sesi seçin. Listenin adresini (`.m3u8` ya da `.mpd`) Downspout'a yapıştırmak da olur.
 
 Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri.
 
-YouTube çalışmaz, çünkü videolarını yalnızca kendi oynatıcısına verir. Kopya korumalı videolar, hâlâ süren yayınlar ve birden çok bölümden oluşan videolar da inmez. MP4 parçalarında H.264, H.265, AV1 ve AAC, eski tür parçalarda H.264 ile AAC çalışır. Eski tür parçalardaki diğer biçimler `.ts` dosyası olur.
+YouTube'da böyle bir liste yoktur, üstelik videolarının bulunma yolunu sürekli değiştirir. Başkalarının geliştirdiği ücretsiz [yt-dlp](https://github.com/yt-dlp/yt-dlp) programı bunu izler. Downspout'la gelmez: **Ayarlar, Videolar** sayfası onu winget ya da Homebrew ile kurar veya komutunu verir. yt-dlp yalnızca dosyaların yerini bulur, indiren ve birleştiren Downspout'tur. YouTube çalışmaz olursa yt-dlp'nin yenisini kurun. YouTube'un koşulları, kendisinin sunmadığı indirmeleri yasaklar.
+
+Kopya korumalı videolar, hâlâ süren yayınlar ve birden çok bölümden oluşan videolar inmez. MP4 parçalarında H.264, H.265, AV1 ve AAC, eski tür parçalarda H.264 ile AAC çalışır. Eski tür parçalardaki diğer biçimler `.ts` dosyası olur.
 
 ## Komut satırı
 

@@ -32,28 +32,48 @@ There is no account, no advertising and no tracking. Downspout only talks to the
 
 ## How fast is it
 
-Files from public servers on a data centre line, two or three runs each, taking turns. The numbers are averages in MB/s:
+### Files
 
-| File | Downspout, automatic | aria2, 16 connections |
-| --- | --- | --- |
-| releases.ubuntu.com, 4.08 GB | 530 | 517 |
-| repo.anaconda.com, 1.1 GB | 333 | 506 |
-| cloud-images.ubuntu.com, 608 MB | 186 | 170 |
-| nodejs.org, 32 MB | 76 | 40 |
-| dl.google.com, 31 MB | 36 | 37 |
+From public servers on a data centre line, three runs each, taking turns, from the start of the program to its end. The numbers are averages in MB/s:
 
-One connection of curl got 89 and 96 MB/s of the first file. So Downspout is much faster than one connection. Beside another good program that uses many, it depends on the server.
+| File | Downspout, automatic | aria2, 16 connections | curl, 1 connection |
+| --- | --- | --- | --- |
+| releases.ubuntu.com, 4.08 GB | 476 | 500 | 67 |
+| repo.anaconda.com, 1.1 GB | 240 | 452 | 107 |
+| cloud-images.ubuntu.com, 608 MB | 167 | 156 | 22 |
+| nodejs.org, 32 MB | 41 | 39 | 56 |
+| dl.google.com, 31 MB | 34 | 30 | 58 |
 
-Against Internet Download Manager 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns:
+Large files come 2 to 8 times as fast as with one connection. Beside aria2, another good program that uses many, it depends on the server: two are about even, one is much faster with aria2. A small file from a fast server is there first with one connection.
 
-| File | Downspout, automatic | Internet Download Manager |
-| --- | --- | --- |
-| 4.08 GB | 265, 358 and 444 MB/s | 82, 76 and 72 MB/s |
-| 608 MB | 203, 188 and 207 MB/s | 74, 92 and 90 MB/s |
+### Beside Internet Download Manager
 
-The finished 4.08 GB file was there after 12 seconds on average, and after 53 with the other program. The system then still writes what it holds in memory. Until the last byte was on the disk it took 28 against 61 seconds, so 2.1 times as fast. For the smaller file it was 6 against 11 seconds. It says little about a slow home line, where the line itself decides.
+Version 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns:
 
-Smaller files, measured with `tests/speed.rs` from the start to the finished file:
+| | Downspout, automatic | Internet Download Manager | |
+| --- | --- | --- | --- |
+| 4.08 GB, each round | 265, 358 and 444 MB/s | 82, 76 and 72 MB/s | |
+| 4.08 GB, average speed | 356 MB/s | 77 MB/s | 4.6 times |
+| 4.08 GB, file is there after | 12 s | 53 s | 4.4 times |
+| 4.08 GB, last byte is on the disk after | 28 s | 61 s | 2.1 times |
+| 608 MB, each round | 203, 188 and 207 MB/s | 74, 92 and 90 MB/s | |
+| 608 MB, average speed | 199 MB/s | 85 MB/s | 2.3 times |
+| 608 MB, last byte is on the disk after | 6 s | 11 s | 1.8 times |
+
+A file is there when a program can use it. The system then still writes what it holds in memory, so the time until the last byte is on the disk is the stricter one. All this says little about a slow home line, where the line itself decides.
+
+### Videos in pieces
+
+The best quality, picture and sound joined into one MP4, three runs each, taking turns. The other program is yt-dlp with ffmpeg:
+
+| Video | Downspout | yt-dlp, 16 pieces at once | yt-dlp, as it comes |
+| --- | --- | --- | --- |
+| HLS, 108 MB | 2.4 s | 5.3 s | 31.9 s |
+| DASH in whole files, 1.69 GB | 5.7 s | 19.4 s | 23.5 s |
+
+### Many connections or one
+
+Measured with `tests/speed.rs` from the start to the finished file:
 
 | Server | 1 connection | 8 connections |
 | --- | --- | --- |
@@ -79,13 +99,15 @@ A browser does not let an extension replace its downloads page. So the extension
 
 ## Videos
 
-Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that.
+Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that, except for YouTube.
 
 Play the video, press the button of the extension and choose a quality, or only the sound. Or paste the address of the list (`.m3u8` or `.mpd`) into Downspout.
 
 Load only what you may: your own videos, free ones, or those whose owner and page allow it.
 
-YouTube does not work, because it gives its videos only to its own player. The same goes for copy protection, streams that are still running, and videos made of several sections. H.264, H.265, AV1 and AAC in MP4 pieces work, and H.264 with AAC in older ones. Anything else in older pieces becomes a `.ts` file.
+YouTube has no such list, and it changes again and again how its videos are found. The free program [yt-dlp](https://github.com/yt-dlp/yt-dlp) of others follows that. It does not come with Downspout: **Settings, Videos** installs it with winget or Homebrew, or gives you the command. It only finds the files, and Downspout loads and joins them. When YouTube stops working, install a newer yt-dlp. The terms of YouTube forbid downloads that it does not offer itself.
+
+Copy protection, streams that are still running, and videos made of several sections do not work. H.264, H.265, AV1 and AAC in MP4 pieces work, and H.264 with AAC in older ones. Anything else in older pieces becomes a `.ts` file.
 
 ## Command line
 

@@ -5,6 +5,7 @@ mod fragments;
 mod join;
 mod manifest;
 mod packets;
+pub mod youtube;
 
 use std::{
     collections::HashMap,
@@ -35,7 +36,6 @@ use join::Kind;
 use manifest::{Key, Manifest, Picture, Piece, Place};
 
 const NOTHING: &str = "No video that Downspout can load was found on this page. Play it in the browser, and look at the extension then.";
-const ONLY_THERE: &str = "This page gives its videos only to its own player, so Downspout cannot load them";
 
 /// Lists and pages are texts. Whatever is larger is something else.
 const LARGEST_TEXT: usize = 32 << 20;
@@ -88,15 +88,14 @@ fn is_of(url: &Url, known: &str) -> bool {
     front.is_some_and(|front| front.is_empty() || front.ends_with('.'))
 }
 
-/// Its player gets the pieces in a way of its own, and there is no list that others could read.
-fn is_only_there(url: &Url) -> bool {
-    ["youtube.com", "youtu.be", "googlevideo.com"].iter().any(|host| is_of(url, host))
+fn is_youtube(url: &Url) -> bool {
+    ["youtube.com", "youtu.be"].iter().any(|host| is_of(url, host))
 }
 
 /// Addresses where somebody means the video and not the page.
 pub fn is_video_page(url: &Url) -> bool {
     const HOSTS: [&str; 5] = ["vimeo.com", "dailymotion.com", "twitch.tv", "streamable.com", "tiktok.com"];
-    let is_known = is_only_there(url) || HOSTS.iter().any(|host| is_of(url, host));
+    let is_known = is_youtube(url) || HOSTS.iter().any(|host| is_of(url, host));
     is_known && url.path().len() > 1 || is_list(url.path())
 }
 
@@ -117,6 +116,13 @@ impl Asker {
             (secrets.cookie, secrets.authorization) = (None, None);
         }
         Source { url: url.clone(), page: self.page.clone(), secrets }
+    }
+
+    fn with(mut self, user_agent: &Option<String>) -> Self {
+        if user_agent.is_some() {
+            self.secrets.user_agent.clone_from(user_agent);
+        }
+        self
     }
 
     fn is_safe(&self) -> bool {
@@ -190,8 +196,8 @@ impl Asker {
     /// What lies behind an address: a list, a file, or a page that names one of the two.
     async fn look(&self, url: &Url) -> Result<(Manifest, Option<String>), Failure> {
         let fail = |error: anyhow::Error| Failure::Final(format!("{error:#}"));
-        if is_only_there(url) {
-            return Err(Failure::Final(ONLY_THERE.into()));
+        if is_youtube(url) {
+            return youtube::look(url).await.map_err(fail);
         }
         let (mut url, mut title) = (url.clone(), None);
         // The page, and then what it names.
@@ -331,6 +337,7 @@ pub struct Found {
     tracks: Vec<Track>,
     is_file: bool,
     is_sound: bool,
+    user_agent: Option<String>,
 }
 
 pub struct Job<'a> {
@@ -364,6 +371,7 @@ impl Job<'_> {
     async fn search(&self) -> Result<Found, Failure> {
         let asker = self.asker();
         let (manifest, title) = asker.look(self.url).await?;
+        let asker = asker.with(&manifest.user_agent);
         let title = title.unwrap_or_else(|| title_from(self.url));
         let picture = match self.quality {
             Quality::Height(most) => {
@@ -402,7 +410,8 @@ impl Job<'_> {
         let length = manifest.seconds.map_or(length, |seconds| seconds as f64);
         let rate = picture.filter(|_| !is_sound).map_or(0, |picture| picture.rate);
         let guessed = Some((rate as f64 / 8. * length) as u64).filter(|size| *size > 0);
-        Ok(Found { title, size: known.or(guessed), tracks, is_file, is_sound })
+        let user_agent = manifest.user_agent;
+        Ok(Found { title, size: known.or(guessed), tracks, is_file, is_sound, user_agent })
     }
 
     /// Loads it into the folder, which belongs to this download alone. Pieces that an earlier try left are kept.
@@ -429,7 +438,7 @@ impl Job<'_> {
         }
         let total = tracks.iter().map(|pieces| pieces.len()).sum::<usize>();
         let work = Arc::new(Work {
-            asker: self.asker(),
+            asker: self.asker().with(&found.user_agent),
             limiter: Arc::clone(self.limiter),
             done: AtomicUsize::new(total - waiting.len()),
             waiting,

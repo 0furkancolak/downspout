@@ -5,8 +5,8 @@ use anyhow::{Context as _, Result, bail, ensure};
 use roxmltree::{Document, Node};
 use url::Url;
 
-const PROTECTED: &str = "The video has copy protection, so Downspout does not load it";
-const LIVE: &str = "The stream is still running. Downspout loads it when it is over.";
+pub const PROTECTED: &str = "The video has copy protection, so Downspout does not load it";
+pub const LIVE: &str = "The stream is still running. Downspout loads it when it is over.";
 
 /// A list with more is broken or made to do harm. At two seconds each this is more than two days.
 const MOST_PIECES: usize = 100_000;
@@ -53,15 +53,17 @@ pub struct Manifest {
     pub pictures: Vec<Picture>,
     pub sound: Option<Place>,
     pub seconds: Option<u64>,
+    /// Set when the server wants to see this one again.
+    pub user_agent: Option<String>,
 }
 
-fn rank(codecs: &str) -> u8 {
+pub fn rank(codecs: &str) -> u8 {
     // Every player knows the first. Without a word it usually is that.
     if codecs.is_empty() || codecs.contains("avc") { 1 } else { 0 }
 }
 
 /// Each height once: with the codec that most players know, and of those the best.
-fn choose(mut found: Vec<(u8, Picture)>) -> Vec<Picture> {
+pub fn choose(mut found: Vec<(u8, Picture)>) -> Vec<Picture> {
     found.sort_by_key(|(rank, picture)| std::cmp::Reverse((picture.height, *rank, picture.rate)));
     let mut pictures: Vec<Picture> = found.into_iter().map(|(_, picture)| picture).collect();
     pictures.dedup_by_key(|picture| picture.height);
@@ -100,7 +102,12 @@ pub fn read_hls(text: &str, base: &Url) -> Result<Manifest> {
     if !lines().any(|line| line.starts_with("#EXT-X-STREAM-INF:")) {
         let (_, seconds) = read_hls_pieces(text, base)?;
         let picture = Picture { height: None, rate: 0, place: Place::List(base.clone()), sound: None };
-        return Ok(Manifest { pictures: vec![picture], sound: None, seconds: Some(seconds as u64) });
+        return Ok(Manifest {
+            pictures: vec![picture],
+            sound: None,
+            seconds: Some(seconds as u64),
+            user_agent: None,
+        });
     }
     ensure!(!lines().any(|line| line.starts_with("#EXT-X-SESSION-KEY") && is_protected(line)), PROTECTED);
     // The first of a group unless another one is the default. Without an address the sound is in the pieces.
@@ -139,7 +146,7 @@ pub fn read_hls(text: &str, base: &Url) -> Result<Manifest> {
         }
     }
     let sound = sounds.into_iter().max_by_key(|(rate, _)| *rate).map(|(_, place)| place);
-    Ok(Manifest { pictures: choose(found), sound, seconds: None })
+    Ok(Manifest { pictures: choose(found), sound, seconds: None, user_agent: None })
 }
 
 fn is_protected(line: &str) -> bool {
@@ -340,7 +347,12 @@ pub fn read_dash(text: &str, base: &Url) -> Result<Manifest> {
         picture.rate += best.as_ref().map_or(0, |((_, rate), _)| *rate);
     }
     let sound = best.map(|(_, place)| place);
-    Ok(Manifest { pictures: choose(found), sound, seconds: length.map(|seconds| seconds as u64) })
+    Ok(Manifest {
+        pictures: choose(found),
+        sound,
+        seconds: length.map(|seconds| seconds as u64),
+        user_agent: None,
+    })
 }
 
 fn read_place(

@@ -8,6 +8,7 @@ The first version.
 - Connections are used again instead of made anew, and one that is slow or silent is replaced, so the last part of a file does not drag
 - The place on the disk is reserved before the first byte, and a file that does not fit is refused then
 - Videos that pages play in pieces (HLS and DASH), in a chosen quality or only the sound, joined into one MP4 without any other program
+- YouTube, when the free program yt-dlp is installed
 - Queue, speed limit, hours, folders by kind, SHA-256
 - An extension that hands the downloads of Chromium browsers and Firefox to the app, and finds the videos and files of a page
 - A start time for each download, and quitting, sleep or shutdown when everything is finished

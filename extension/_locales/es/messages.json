@@ -77,9 +77,6 @@
   "loadSome": {
     "message": "Descargar $1 seleccionados"
   },
-  "onlyThere": {
-    "message": "Esta página solo entrega sus vídeos a su propio reproductor."
-  },
   "playFirst": {
     "message": "Reproduce el vídeo un momento y vuelve a abrir esto."
   }
