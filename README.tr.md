@@ -27,25 +27,26 @@ Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla ko
 
 ## Ne kadar hızlı
 
-releases.ubuntu.com adresinden 4,08 GB'lık bir dosya, veri merkezi hattında, art arda ikişer ölçüm:
+Herkese açık sunuculardan dosyalar, veri merkezi hattında, sırayla ikişer ya da üçer ölçüm. Sayılar MB/s cinsinden ortalamadır:
 
-| Program | Hız |
-| --- | --- |
-| Downspout, otomatik | 384 ve 406 MB/s |
-| Downspout, 8 bağlantı | 268 ve 280 MB/s |
-| aria2, 16 bağlantı | 297 ve 410 MB/s |
-| curl, 1 bağlantı, ilk 25 saniye | 20 ve 51 MB/s |
+| Dosya | Downspout, otomatik | aria2, 16 bağlantı |
+| --- | --- | --- |
+| releases.ubuntu.com, 4,08 GB | 530 | 517 |
+| repo.anaconda.com, 1,1 GB | 333 | 506 |
+| cloud-images.ubuntu.com, 608 MB | 186 | 170 |
+| nodejs.org, 32 MB | 76 | 40 |
+| dl.google.com, 31 MB | 36 | 37 |
 
-Yani tek bağlantıdan kat kat hızlıdır, çok bağlantı kullanan başka iyi bir programla ise başa baştır.
+curl tek bağlantıyla ilk dosyada 89 ve 96 MB/s aldı. Yani Downspout tek bağlantıdan çok daha hızlıdır. Çok bağlantı kullanan başka iyi bir programın yanında ise sonuç sunucuya göre değişir.
 
 Internet Download Manager 6.43 ile, onun varsayılan ayarlarıyla, kiralık bir Windows Server 2022 makinesinde, sırayla üçer ölçüm:
 
 | Dosya | Downspout, otomatik | Internet Download Manager |
 | --- | --- | --- |
-| 4,08 GB | 110, 141 ve 136 MB/s | 64, 72 ve 69 MB/s |
-| 608 MB | 70, 113 ve 60 MB/s | 55, 75 ve 78 MB/s |
+| 4,08 GB | 117, 120 ve 117 MB/s | 78, 87 ve 91 MB/s |
+| 608 MB | 164, 167 ve 176 MB/s | 74, 86 ve 77 MB/s |
 
-Büyük dosya, sürenin yarısından biraz fazlasında indi. Küçüğünde fark azdır ve üç turun birini diğer program kazandı. İkisini de o makinenin diski ve hattı sınırladı. Bu yüzden sonuç, hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
+Bu, büyük dosyada 1,4 kat, küçüğünde 2,2 kat hız demektir. Hızı hattın belirlediği yavaş bir ev bağlantısı için pek bir şey söylemez.
 
 Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 

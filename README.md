@@ -27,25 +27,26 @@ There is no account, no advertising and no tracking. Downspout only talks to the
 
 ## How fast is it
 
-A file of 4.08 GB from releases.ubuntu.com on a data centre line, two runs each, one after the other:
+Files from public servers on a data centre line, two or three runs each, taking turns. The numbers are averages in MB/s:
 
-| Program | Speed |
-| --- | --- |
-| Downspout, automatic | 384 and 406 MB/s |
-| Downspout, 8 connections | 268 and 280 MB/s |
-| aria2, 16 connections | 297 and 410 MB/s |
-| curl, 1 connection, first 25 seconds | 20 and 51 MB/s |
+| File | Downspout, automatic | aria2, 16 connections |
+| --- | --- | --- |
+| releases.ubuntu.com, 4.08 GB | 530 | 517 |
+| repo.anaconda.com, 1.1 GB | 333 | 506 |
+| cloud-images.ubuntu.com, 608 MB | 186 | 170 |
+| nodejs.org, 32 MB | 76 | 40 |
+| dl.google.com, 31 MB | 36 | 37 |
 
-So it is many times faster than one connection, and level with another good program that uses many.
+One connection of curl got 89 and 96 MB/s of the first file. So Downspout is much faster than one connection. Beside another good program that uses many, it depends on the server.
 
 Against Internet Download Manager 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns:
 
 | File | Downspout, automatic | Internet Download Manager |
 | --- | --- | --- |
-| 4.08 GB | 110, 141 and 136 MB/s | 64, 72 and 69 MB/s |
-| 608 MB | 70, 113 and 60 MB/s | 55, 75 and 78 MB/s |
+| 4.08 GB | 117, 120 and 117 MB/s | 78, 87 and 91 MB/s |
+| 608 MB | 164, 167 and 176 MB/s | 74, 86 and 77 MB/s |
 
-The large file took a little over half the time. With the smaller one the difference is small, and one round of three went to the other program. Both were held back by that machine's disk and line, so this says little about a slow home line, where the line itself decides.
+That is 1.4 times as fast with the large file and 2.2 times with the smaller one. It says little about a slow home line, where the line itself decides.
 
 Smaller files, measured with `tests/speed.rs` from the start to the finished file:
 
