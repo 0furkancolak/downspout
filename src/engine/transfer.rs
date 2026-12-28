@@ -521,13 +521,13 @@ impl Transfer {
                 self.write(index, buffer).await?;
                 last_write = Instant::now();
             }
-            let part = self.live.part(index);
-            if part.next == part.saved.end {
-                return Ok(());
-            }
             tokio::select! {
                 () = self.cancel.cancelled() => return Err(Failure::Stopped),
                 () = self.limiter.pay(accepted) => {}
+            }
+            let part = self.live.part(index);
+            if part.next == part.saved.end {
+                return Ok(());
             }
         }
     }
