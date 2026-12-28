@@ -1,0 +1,48 @@
+[package]
+name = "downspout"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A download manager: every download, in one calm window"
+license = "Apache-2.0"
+
+[dependencies]
+anyhow = "1"
+# Pins one gpui distribution (gpui 0.3.0), the same as Swale. Never add gpui, gpui-pre or gpui-fast next to it.
+gpui-kit = "=1.1.0"
+jiff = "0.2"
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+trash = "5"
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Keeps the Mac awake while something downloads.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
+
+[target.'cfg(windows)'.dependencies]
+# How much of the disk is free, and keeping the PC awake.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Power"] }
+
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
+[features]
+# Scripted input and screenshots of the running app, debug builds only.
+driver = ["gpui-kit/driver"]
+
+[profile.release]
+lto = "thin"
+strip = true
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util"] }

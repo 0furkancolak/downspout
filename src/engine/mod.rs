@@ -1,0 +1,1000 @@
+//! The list of downloads, and what runs of it. The window only asks and shows.
+
+pub mod limit;
+pub mod name;
+pub mod transfer;
+
+use std::{
+    collections::VecDeque,
+    fs,
+    io::Read as _,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
+};
+
+use anyhow::{Context as _, Result, bail};
+use reqwest::{Client, Url};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest as _, Sha256};
+use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time::sleep};
+use tokio_util::sync::CancellationToken;
+
+use crate::{files, platform};
+use limit::Limiter;
+use name::Category;
+use transfer::{Failure, Head, Live, Part, Secrets, Source, Stretch, Transfer, whole};
+
+const LIST: &str = "downloads.json";
+
+/// How often the speed is measured and the list is saved.
+const TICK: Duration = Duration::from_millis(500);
+
+/// A minute of speeds for the chart.
+const SPEEDS_KEPT: usize = 120;
+
+/// The shown speed is the mean of the last three seconds, so that it can be read.
+const SPEEDS_AVERAGED: usize = 6;
+
+/// How often a running download notes on the disk how far it is.
+const CHECKPOINT: Duration = Duration::from_secs(5);
+
+/// For a server that does not answer at all, before the download counts as failed.
+const FIRST_TRIES: u32 = 4;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum State {
+    Queued,
+    Downloading,
+    /// Everything is here, and its checksum is being compared.
+    Checking,
+    Paused,
+    Finished,
+    Failed,
+}
+
+/// One download as it is saved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Download {
+    pub id: u64,
+    pub url: String,
+    /// The page the link was on. Some servers want to know it.
+    #[serde(default)]
+    pub page: Option<String>,
+    pub name: String,
+    /// The server may not change a name the person typed.
+    #[serde(default)]
+    pub is_name_chosen: bool,
+    /// None follows the settings until the download begins.
+    pub folder: Option<PathBuf>,
+    pub size: Option<u64>,
+    /// None until the server said something.
+    #[serde(default)]
+    pub is_resumable: Option<bool>,
+    /// The server said it can send parts and then did not.
+    #[serde(default)]
+    pub refuses_parts: bool,
+    #[serde(default)]
+    pub validator: Option<String>,
+    #[serde(default)]
+    pub parts: Vec<Part>,
+    pub state: State,
+    /// None follows the settings.
+    #[serde(default)]
+    pub connections: Option<usize>,
+    /// In lowercase hexadecimal.
+    #[serde(default)]
+    pub sha256: Option<String>,
+    /// Seconds since 1970.
+    pub added: i64,
+    #[serde(default)]
+    pub finished: Option<i64>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl Download {
+    pub fn category(&self) -> Category {
+        Category::of(&self.name)
+    }
+
+    /// Where the file is or will be. None before the download began.
+    pub fn file(&self) -> Option<PathBuf> {
+        self.folder.as_ref().map(|folder| folder.join(&self.name))
+    }
+
+    fn partial_file(&self) -> Option<PathBuf> {
+        self.file().map(|file| name::partial(&file))
+    }
+
+    fn forget_progress(&mut self) {
+        self.parts.clear();
+        self.size = None;
+        self.is_resumable = None;
+        self.validator = None;
+        self.error = None;
+        self.finished = None;
+    }
+}
+
+/// What a person or the browser asks for.
+#[derive(Clone, Debug, Default)]
+pub struct Wish {
+    pub url: String,
+    pub page: Option<String>,
+    pub name: Option<String>,
+    pub folder: Option<PathBuf>,
+    pub connections: Option<usize>,
+    pub sha256: Option<String>,
+    pub waits: bool,
+    pub cookie: Option<String>,
+    pub user_agent: Option<String>,
+}
+
+/// The part of the settings that downloads follow.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rules {
+    pub folder: PathBuf,
+    pub sorts_into_folders: bool,
+    pub running: usize,
+    pub connections: usize,
+    /// Bytes in a second. Zero is no limit.
+    pub rate: u64,
+    /// Minutes since midnight: downloads run from the first until the second.
+    pub hours: Option<(u16, u16)>,
+}
+
+/// One download as the window shows it.
+#[derive(Clone, Debug)]
+pub struct Shown {
+    pub download: Download,
+    pub received: u64,
+    /// Bytes in a second.
+    pub speed: u64,
+    pub connections: usize,
+    pub stretches: Vec<Stretch>,
+}
+
+impl Shown {
+    pub fn seconds_left(&self) -> Option<u64> {
+        let left = self.download.size?.checked_sub(self.received)?;
+        (self.speed > 0).then(|| left.div_ceil(self.speed))
+    }
+
+    /// From 0 to 1.
+    pub fn progress(&self) -> Option<f32> {
+        match (self.download.state, self.download.size) {
+            (State::Finished, _) => Some(1.),
+            (_, Some(size)) if size > 0 => Some((self.received as f64 / size as f64).min(1.) as f32),
+            _ => None,
+        }
+    }
+}
+
+struct Running {
+    cancel: CancellationToken,
+    live: Arc<Live>,
+    task: Option<JoinHandle<()>>,
+    received: u64,
+}
+
+struct Entry {
+    download: Download,
+    secrets: Secrets,
+    running: Option<Running>,
+    /// Bytes in each tick, the newest last.
+    speeds: VecDeque<u64>,
+}
+
+impl Entry {
+    fn new(download: Download, secrets: Secrets) -> Self {
+        Self { download, secrets, running: None, speeds: VecDeque::new() }
+    }
+
+    fn received(&self) -> u64 {
+        match (&self.running, self.download.state) {
+            (_, State::Finished) => self.download.size.unwrap_or_default(),
+            (Some(running), _) => running.live.received(),
+            (None, _) => self.download.parts.iter().map(|part| part.written - part.start).sum(),
+        }
+    }
+
+    fn speed(&self) -> u64 {
+        if self.running.is_none() {
+            return 0;
+        }
+        let last: Vec<u64> = self.speeds.iter().rev().take(SPEEDS_AVERAGED).copied().collect();
+        let ticks = last.len().max(1) as u64;
+        last.iter().sum::<u64>() * 1000 / (ticks * TICK.as_millis() as u64)
+    }
+
+    /// Asks the transfer to end. It saves what it has and then says so.
+    fn stop(&mut self, state: State) {
+        self.download.state = state;
+        if let Some(running) = &self.running {
+            running.cancel.cancel();
+        }
+    }
+}
+
+struct List {
+    entries: Vec<Entry>,
+    rules: Rules,
+    next_id: u64,
+    has_unsaved: bool,
+    /// Set when the app ends, so that nothing begins again.
+    is_closing: bool,
+    /// Why the list could not be read or saved.
+    problem: Option<String>,
+}
+
+impl List {
+    fn entry(&mut self, id: u64) -> Option<&mut Entry> {
+        self.entries.iter_mut().find(|entry| entry.download.id == id)
+    }
+}
+
+struct Inner {
+    data_folder: PathBuf,
+    client: Client,
+    limiter: Arc<Limiter>,
+    list: Mutex<List>,
+    changed: watch::Sender<()>,
+    runtime: Handle,
+}
+
+/// Cheap to clone. All clones are the same engine.
+#[derive(Clone)]
+pub struct Engine(Arc<Inner>);
+
+impl Engine {
+    /// Reads the list and goes on with what ran when the app ended.
+    pub fn start(data_folder: PathBuf, rules: Rules, runtime: Handle) -> Result<Self> {
+        let (downloads, problem) = match load(&data_folder) {
+            Ok(downloads) => (downloads, None),
+            Err(error) => (Vec::new(), Some(format!("{error:#}"))),
+        };
+        let next_id = downloads.iter().map(|download| download.id + 1).max().unwrap_or(1);
+        let entries = downloads.into_iter().map(|mut download| {
+            if matches!(download.state, State::Downloading | State::Checking) {
+                download.state = State::Queued;
+            }
+            Entry::new(download, Secrets::default())
+        });
+        let list = List {
+            entries: entries.collect(),
+            next_id,
+            has_unsaved: false,
+            is_closing: false,
+            problem,
+            rules: rules.clone(),
+        };
+        let engine = Self(Arc::new(Inner {
+            data_folder,
+            client: transfer::client()?,
+            limiter: Arc::new(Limiter::new(rules.rate)),
+            list: Mutex::new(list),
+            changed: watch::Sender::new(()),
+            runtime,
+        }));
+        engine.schedule();
+        engine.0.runtime.spawn(tick(Arc::downgrade(&engine.0)));
+        Ok(engine)
+    }
+
+    fn list(&self) -> MutexGuard<'_, List> {
+        self.0.list.lock().unwrap()
+    }
+
+    /// Changes the list, begins what may begin now, and tells the window.
+    fn change<T>(&self, change: impl FnOnce(&mut List) -> T) -> T {
+        let result = {
+            let mut list = self.list();
+            list.has_unsaved = true;
+            change(&mut list)
+        };
+        self.schedule();
+        self.0.changed.send_replace(());
+        result
+    }
+
+    /// Changes whenever something else should be on screen.
+    pub fn changes(&self) -> watch::Receiver<()> {
+        self.0.changed.subscribe()
+    }
+
+    /// The newest first.
+    pub fn shown(&self) -> Vec<Shown> {
+        let list = self.list();
+        let shown = list.entries.iter().rev().map(|entry| Shown {
+            received: entry.received(),
+            speed: entry.speed(),
+            connections: entry.running.as_ref().map_or(0, |running| running.live.connections()),
+            stretches: match &entry.running {
+                Some(running) => running.live.stretches(),
+                None => {
+                    let parts = entry.download.parts.iter();
+                    let still = |part: &Part| Stretch {
+                        start: part.start,
+                        next: part.written,
+                        end: part.end,
+                        is_active: false,
+                    };
+                    parts.map(still).collect()
+                }
+            },
+            download: entry.download.clone(),
+        });
+        shown.collect()
+    }
+
+    /// Bytes in a second for the last minute, the newest last.
+    pub fn speeds(&self, id: u64) -> Vec<u64> {
+        let ticks_in_second = 1000 / TICK.as_millis() as u64;
+        let mut list = self.list();
+        list.entry(id)
+            .map(|entry| entry.speeds.iter().map(|bytes| bytes * ticks_in_second).collect())
+            .unwrap_or_default()
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.list().entries.iter().any(|entry| entry.running.is_some())
+    }
+
+    pub fn problem(&self) -> Option<String> {
+        self.list().problem.clone()
+    }
+
+    /// Whether the hours in the settings hold everything back now.
+    pub fn is_outside_hours(&self) -> bool {
+        self.list().rules.hours.is_some_and(|hours| !is_within(hours, minute_of_day()))
+    }
+
+    pub fn set_rules(&self, rules: Rules) {
+        self.0.limiter.set_rate(rules.rate);
+        self.change(|list| list.rules = rules);
+    }
+
+    /// Adds a download. An address that is still on its way in the list is not loaded twice: its id comes back.
+    pub fn add(&self, wish: Wish) -> Result<u64> {
+        let mut url = parse_address(&wish.url)?;
+        let authorization = take_login(&mut url);
+        let sha256 = wish.sha256.as_deref().map(str::trim).filter(|text| !text.is_empty());
+        let sha256 = sha256.map(parse_sha256).transpose()?;
+        let secrets = Secrets { cookie: wish.cookie, authorization, user_agent: wish.user_agent };
+        let given_name = wish.name.filter(|name| !name.trim().is_empty()).map(|name| name::sanitize(&name));
+        let id = self.change(|list| {
+            let is_same = |entry: &&mut Entry| {
+                entry.download.url == url.as_str() && entry.download.state != State::Finished
+            };
+            if let Some(entry) = list.entries.iter_mut().find(is_same) {
+                // The browser may bring a fresh login for one that failed.
+                entry.secrets = secrets;
+                if entry.download.state != State::Checking && entry.running.is_none() && !wish.waits {
+                    entry.download.state = State::Queued;
+                    entry.download.error = None;
+                }
+                return entry.download.id;
+            }
+            let id = list.next_id;
+            list.next_id += 1;
+            let download = Download {
+                id,
+                page: wish.page,
+                is_name_chosen: given_name.is_some(),
+                name: given_name.unwrap_or_else(|| name::from_url(&url)),
+                url: url.into(),
+                folder: wish.folder,
+                size: None,
+                is_resumable: None,
+                refuses_parts: false,
+                validator: None,
+                parts: Vec::new(),
+                state: if wish.waits { State::Paused } else { State::Queued },
+                connections: wish.connections,
+                sha256,
+                added: now(),
+                finished: None,
+                error: None,
+            };
+            list.entries.push(Entry::new(download, secrets));
+            id
+        });
+        Ok(id)
+    }
+
+    pub fn pause(&self, ids: &[u64]) {
+        self.change(|list| {
+            for id in ids {
+                if let Some(entry) = list.entry(*id)
+                    && matches!(entry.download.state, State::Queued | State::Downloading)
+                {
+                    entry.stop(State::Paused);
+                }
+            }
+        });
+    }
+
+    pub fn resume(&self, ids: &[u64]) {
+        self.change(|list| {
+            for id in ids {
+                if let Some(entry) = list.entry(*id)
+                    && matches!(entry.download.state, State::Paused | State::Failed)
+                {
+                    entry.download.state = State::Queued;
+                    entry.download.error = None;
+                }
+            }
+        });
+    }
+
+    /// Loads the file again from its first byte. A finished one keeps its file, and the new one gets another name.
+    pub fn restart(&self, id: u64) {
+        let unfinished = self.change(|list| {
+            let entry = list.entry(id).filter(|entry| entry.running.is_none())?;
+            let file = entry.download.partial_file().filter(|_| entry.download.state != State::Finished);
+            entry.download.forget_progress();
+            entry.download.refuses_parts = false;
+            // Not queued yet, so that nothing writes to the file that is deleted next.
+            entry.download.state = State::Paused;
+            file
+        });
+        if let Some(file) = unfinished {
+            _ = fs::remove_file(file);
+        }
+        self.resume(&[id]);
+    }
+
+    /// Takes downloads off the list. What is unfinished is deleted. A finished file stays, or goes to the trash.
+    pub fn remove(&self, ids: &[u64], moves_files_to_trash: bool) -> Result<()> {
+        let mut finished = Vec::new();
+        self.change(|list| {
+            for id in ids {
+                let Some(place) = list.entries.iter().position(|entry| entry.download.id == *id) else {
+                    continue;
+                };
+                let entry = list.entries.remove(place);
+                if entry.download.state == State::Finished {
+                    finished.extend(entry.download.file().filter(|file| file.exists()));
+                    continue;
+                }
+                // Without parts it never made a file, and one with that name belongs to something else.
+                let has_file = !entry.download.parts.is_empty() || entry.running.is_some();
+                let file = entry.download.partial_file().filter(|_| has_file);
+                let Some(mut running) = entry.running else {
+                    _ = file.map(fs::remove_file);
+                    continue;
+                };
+                running.cancel.cancel();
+                let task = running.task.take();
+                self.0.runtime.spawn(async move {
+                    if let Some(task) = task {
+                        _ = task.await;
+                    }
+                    _ = file.map(fs::remove_file);
+                });
+            }
+        });
+        if moves_files_to_trash && !finished.is_empty() {
+            platform::move_to_trash(&finished)?;
+        }
+        Ok(())
+    }
+
+    /// Stops everything and saves it. Downloads that ran go on when the app starts again.
+    pub async fn close(&self) {
+        let tasks: Vec<JoinHandle<()>> = {
+            let mut list = self.list();
+            list.is_closing = true;
+            let running = list.entries.iter_mut().filter_map(|entry| entry.running.as_mut());
+            running
+                .filter_map(|running| {
+                    running.cancel.cancel();
+                    running.task.take()
+                })
+                .collect()
+        };
+        for task in tasks {
+            // A disk that hangs does not keep the app open for ever.
+            _ = tokio::time::timeout(Duration::from_secs(3), task).await;
+        }
+        self.list().has_unsaved = true;
+        self.save();
+    }
+
+    fn save(&self) {
+        let content = {
+            let mut list = self.list();
+            if !std::mem::take(&mut list.has_unsaved) {
+                return;
+            }
+            let downloads: Vec<&Download> = list.entries.iter().map(|entry| &entry.download).collect();
+            serde_json::to_string(&downloads)
+        };
+        let file = self.0.data_folder.join(LIST);
+        let saved = content.map_err(Into::into).and_then(|content| files::write(&file, &content));
+        if let Err(error) = saved {
+            let mut list = self.list();
+            // Tried again at the next tick.
+            list.has_unsaved = true;
+            list.problem = Some(format!("{error:#}"));
+        }
+    }
+
+    /// Begins queued downloads while there is room, and holds them back outside the hours.
+    fn schedule(&self) {
+        let mut list = self.list();
+        if list.is_closing {
+            return;
+        }
+        if list.rules.hours.is_some_and(|hours| !is_within(hours, minute_of_day())) {
+            for entry in &mut list.entries {
+                if entry.download.state == State::Downloading {
+                    entry.stop(State::Queued);
+                }
+            }
+            return;
+        }
+        let mut running = list.entries.iter().filter(|entry| entry.running.is_some()).count();
+        let limit = list.rules.running;
+        for entry in &mut list.entries {
+            if running >= limit {
+                break;
+            }
+            if entry.download.state != State::Queued || entry.running.is_some() {
+                continue;
+            }
+            running += 1;
+            entry.download.state = State::Downloading;
+            entry.speeds.clear();
+            let (cancel, live) = (CancellationToken::new(), Arc::new(Live::default()));
+            live.set(&entry.download.parts);
+            let work = self.clone().work(entry.download.id, cancel.clone(), Arc::clone(&live));
+            let received = live.received();
+            let task = Some(self.0.runtime.spawn(work));
+            entry.running = Some(Running { cancel, live, task, received });
+        }
+    }
+
+    async fn work(self, id: u64, cancel: CancellationToken, live: Arc<Live>) {
+        let result = self.load(id, &cancel, &live).await;
+        let result = match result {
+            Ok(()) => self.complete(id).await,
+            Err(failure) => Err(failure),
+        };
+        self.change(|list| {
+            let Some(entry) = list.entry(id) else { return };
+            entry.running = None;
+            let download = &mut entry.download;
+            if result.is_ok() {
+                download.state = State::Finished;
+                download.finished = Some(now());
+                download.parts.clear();
+                download.error = None;
+                entry.secrets = Secrets::default();
+                return;
+            }
+            download.parts = match download.is_resumable {
+                Some(true) => live.saved(),
+                // The next try starts at the first byte again.
+                _ => Vec::new(),
+            };
+            match result {
+                // Whoever stopped it has set the state. When the app closes nobody did, so it stays as running.
+                Ok(()) | Err(Failure::Stopped) => {}
+                Err(failure) => {
+                    download.state = State::Failed;
+                    download.error = Some(failure.text());
+                }
+            }
+        });
+    }
+
+    async fn load(&self, id: u64, cancel: &CancellationToken, live: &Arc<Live>) -> Result<(), Failure> {
+        let mut tries = 0;
+        loop {
+            let failure = match self.try_load(id, cancel, live).await {
+                Ok(()) => return Ok(()),
+                Err(failure) => failure,
+            };
+            let is_resumable =
+                self.list().entry(id).is_some_and(|entry| entry.download.is_resumable == Some(true));
+            let wait = match &failure {
+                Failure::NoRanges => {
+                    let mut list = self.list();
+                    if let Some(entry) = list.entry(id) {
+                        entry.download.refuses_parts = true;
+                    }
+                    Duration::ZERO
+                }
+                // A resumable one was tried often enough inside.
+                Failure::Passing(_, wait) if !is_resumable && tries + 1 < FIRST_TRIES => {
+                    wait.unwrap_or(Duration::from_secs(1 << tries)).min(Duration::from_secs(60))
+                }
+                _ => return Err(failure),
+            };
+            tries += 1;
+            if tries >= FIRST_TRIES {
+                return Err(failure);
+            }
+            // Its file is made anew.
+            self.forget_file(id);
+            tokio::select! {
+                () = cancel.cancelled() => return Err(Failure::Stopped),
+                () = sleep(wait) => {}
+            }
+        }
+    }
+
+    fn forget_file(&self, id: u64) {
+        let mut list = self.list();
+        let Some(entry) = list.entry(id) else { return };
+        if !entry.download.parts.is_empty() {
+            _ = entry.download.partial_file().map(fs::remove_file);
+        }
+        entry.download.forget_progress();
+    }
+
+    async fn try_load(&self, id: u64, cancel: &CancellationToken, live: &Arc<Live>) -> Result<(), Failure> {
+        let gone = || Failure::Final("The download is not in the list any more".into());
+        let (download, secrets, connections) = {
+            let mut list = self.list();
+            let usual = list.rules.connections;
+            let entry = list.entry(id).ok_or_else(gone)?;
+            let connections = entry.download.connections.unwrap_or(usual);
+            (entry.download.clone(), entry.secrets.clone(), connections)
+        };
+        let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
+        let source = Source { url, page: download.page.clone(), secrets };
+
+        let (file, first) = match open_partial(&download) {
+            Some(file) => {
+                live.set(&download.parts);
+                (file, None)
+            }
+            None => {
+                self.forget_file(id);
+                let (mut head, response) = tokio::select! {
+                    () = cancel.cancelled() => return Err(Failure::Stopped),
+                    opened = source.open(&self.0.client) => opened?,
+                };
+                head.is_resumable &= !download.refuses_parts;
+                let file = self.prepare(id, &head).map_err(|error| Failure::Final(format!("{error:#}")))?;
+                live.set(&[whole(head.size)]);
+                self.0.changed.send_replace(());
+                (file, Some(response))
+            }
+        };
+        let (size, validator, is_resumable) = {
+            let mut list = self.list();
+            let download = &list.entry(id).ok_or_else(gone)?.download;
+            (download.size, download.validator.clone(), download.is_resumable == Some(true))
+        };
+        let file = Arc::new(file);
+        let transfer = Transfer {
+            client: self.0.client.clone(),
+            source,
+            file: Arc::clone(&file),
+            live: Arc::clone(live),
+            limiter: Arc::clone(&self.0.limiter),
+            cancel: cancel.child_token(),
+            size,
+            validator,
+            is_resumable,
+            connections,
+        };
+        let running = transfer.run(first);
+        tokio::pin!(running);
+        let result = loop {
+            tokio::select! {
+                result = &mut running => break result,
+                () = sleep(CHECKPOINT), if is_resumable => self.note_progress(id, &file, live).await,
+            }
+        };
+        result?;
+        if size.is_none() {
+            let mut list = self.list();
+            list.entry(id).ok_or_else(gone)?.download.size = Some(live.received());
+        }
+        let synced = tokio::task::spawn_blocking(move || file.sync_all()).await;
+        match synced {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(error)) => Err(Failure::Final(format!("Could not write the file: {error}"))),
+            Err(error) => Err(Failure::Final(error.to_string())),
+        }
+    }
+
+    /// Chooses the name, and makes the file with its full size, so that every connection can write at its place.
+    fn prepare(&self, id: u64, head: &Head) -> Result<fs::File> {
+        let mut list = self.list();
+        let rules = list.rules.clone();
+        let download = &mut list.entry(id).context("The download is not in the list any more")?.download;
+        let wanted = if download.is_name_chosen { download.name.clone() } else { head.name.clone() };
+        let folder = download.folder.clone().unwrap_or_else(|| match rules.sorts_into_folders {
+            true => rules.folder.join(Category::of(&wanted).label()),
+            false => rules.folder,
+        });
+        fs::create_dir_all(&folder)
+            .with_context(|| format!("Could not make the folder {}", folder.display()))?;
+        if let (Some(size), Ok(free)) = (head.size, platform::free_space(&folder))
+            && size > free
+        {
+            let (size, free) = (crate::format::bytes(size), crate::format::bytes(free));
+            bail!("The file needs {size}, and the disk has {free} left");
+        }
+        let is_taken = |path: &Path| name::exists(path) || name::exists(&name::partial(path));
+        let name = name::free_name(&folder, &wanted, is_taken);
+        let partial = name::partial(&folder.join(&name));
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&partial)
+            .with_context(|| format!("Could not make {}", partial.display()))?;
+        download.folder = Some(folder);
+        download.name = name;
+        download.size = head.size;
+        download.is_resumable = Some(head.is_resumable);
+        download.validator = head.validator.clone();
+        // Also for one that cannot continue: it says that the file is ours.
+        download.parts = vec![whole(head.size)];
+        list.has_unsaved = true;
+        if let Some(size) = head.size {
+            file.set_len(size).context("Could not make room for the file")?;
+        }
+        Ok(file)
+    }
+
+    /// The bytes first and then the note about them, so that after a power cut the note never promises too much.
+    async fn note_progress(&self, id: u64, file: &Arc<fs::File>, live: &Live) {
+        let parts = live.saved();
+        let file = Arc::clone(file);
+        if !matches!(tokio::task::spawn_blocking(move || file.sync_data()).await, Ok(Ok(()))) {
+            return;
+        }
+        let mut list = self.list();
+        if let Some(entry) = list.entry(id) {
+            entry.download.parts = parts;
+            list.has_unsaved = true;
+        }
+    }
+
+    /// Compares the checksum, and gives the file its name.
+    async fn complete(&self, id: u64) -> Result<(), Failure> {
+        let gone = || Failure::Final("The download is not in the list any more".into());
+        let download = self.list().entry(id).ok_or_else(gone)?.download.clone();
+        let partial = download.partial_file().ok_or_else(gone)?;
+        if let Some(expected) = download.sha256.clone() {
+            self.change(|list| {
+                if let Some(entry) = list.entry(id) {
+                    entry.download.state = State::Checking;
+                }
+            });
+            let checked = partial.clone();
+            let found = tokio::task::spawn_blocking(move || sha256(&checked)).await;
+            let found = found.map_err(anyhow::Error::from).flatten();
+            let found =
+                found.map_err(|error| Failure::Final(format!("Could not check the file: {error:#}")))?;
+            if found != expected {
+                return Err(Failure::Final(format!(
+                    "The file is not the expected one. Its SHA-256 is {found}. Start again from the beginning."
+                )));
+            }
+        }
+        // Held until the file has its name, so that no other download takes it.
+        let mut list = self.list();
+        let entry = list.entry(id).ok_or_else(gone)?;
+        let folder = entry.download.folder.clone().ok_or_else(gone)?;
+        let is_taken = |path: &Path| {
+            let other = name::partial(path);
+            name::exists(path) || other != partial && name::exists(&other)
+        };
+        let name = name::free_name(&folder, &download.name, is_taken);
+        let file = folder.join(&name);
+        platform::mark_as_downloaded(&partial);
+        fs::rename(&partial, &file)
+            .map_err(|error| Failure::Final(format!("Could not give the file its name: {error}")))?;
+        entry.download.name = name;
+        Ok(())
+    }
+}
+
+/// Measures the speeds, saves the list and looks at the clock, until the engine is gone.
+async fn tick(engine: std::sync::Weak<Inner>) {
+    loop {
+        sleep(TICK).await;
+        let Some(engine) = engine.upgrade().map(Engine) else { return };
+        let is_busy = {
+            let mut list = engine.list();
+            for entry in &mut list.entries {
+                let Some(running) = &mut entry.running else { continue };
+                let received = running.live.received();
+                // It falls when a connection gives up what was not written yet.
+                let new = received.saturating_sub(running.received);
+                running.received = received;
+                entry.speeds.push_back(new);
+                if entry.speeds.len() > SPEEDS_KEPT {
+                    entry.speeds.pop_front();
+                }
+            }
+            list.entries.iter().any(|entry| entry.running.is_some())
+        };
+        engine.schedule();
+        if is_busy {
+            engine.0.changed.send_replace(());
+        }
+        _ = tokio::task::spawn_blocking(move || engine.save()).await;
+    }
+}
+
+/// None when there is nothing to go on with, or when the file was moved or changed.
+fn open_partial(download: &Download) -> Option<fs::File> {
+    if download.is_resumable != Some(true) || download.parts.is_empty() {
+        return None;
+    }
+    let file = fs::OpenOptions::new().write(true).open(download.partial_file()?).ok()?;
+    (Some(file.metadata().ok()?.len()) == download.size).then_some(file)
+}
+
+fn load(data_folder: &Path) -> Result<Vec<Download>> {
+    let file = data_folder.join(LIST);
+    let Some(content) = files::read(&file)? else { return Ok(Vec::new()) };
+    serde_json::from_str(&content).or_else(|error| {
+        // Kept, because the next save would write over it.
+        let kept = file.with_extension("broken.json");
+        fs::rename(&file, &kept).context("The list of downloads is damaged and could not be put aside")?;
+        bail!("The list of downloads was damaged and is now in {}: {error}", kept.display())
+    })
+}
+
+/// Adds the scheme when somebody leaves it out.
+pub fn parse_address(text: &str) -> Result<Url> {
+    let text = text.trim();
+    let url = match Url::parse(text) {
+        Err(url::ParseError::RelativeUrlWithoutBase) if text.contains('.') => {
+            Url::parse(&format!("https://{text}"))
+        }
+        url => url,
+    };
+    let url = url.context("This is not an address")?;
+    match url.scheme() {
+        "http" | "https" if url.has_host() => Ok(url),
+        scheme => bail!("Downspout loads http and https, not {scheme}"),
+    }
+}
+
+/// The name and password go out of the address, which is written to the disk, and into a header, which is not.
+fn take_login(url: &mut Url) -> Option<String> {
+    if url.username().is_empty() && url.password().is_none() {
+        return None;
+    }
+    let decoded = |text: &str| percent_encoding::percent_decode_str(text).decode_utf8_lossy().into_owned();
+    let login = format!("{}:{}", decoded(url.username()), decoded(url.password().unwrap_or_default()));
+    _ = url.set_username("");
+    _ = url.set_password(None);
+    Some(format!("Basic {}", base64(login.as_bytes())))
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut text = String::new();
+    for group in bytes.chunks(3) {
+        let bits = group.iter().fold(0, |bits, byte| bits << 8 | u32::from(*byte)) << (8 * (3 - group.len()));
+        for place in 0..4 {
+            match place <= group.len() {
+                true => text.push(LETTERS[(bits >> (18 - 6 * place) & 63) as usize].into()),
+                false => text.push('='),
+            }
+        }
+    }
+    text
+}
+
+fn parse_sha256(text: &str) -> Result<String> {
+    let text = text.to_ascii_lowercase();
+    let text = text.strip_prefix("sha256:").unwrap_or(&text);
+    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!("A SHA-256 has 64 digits from 0 to 9 and a to f");
+    }
+    Ok(text.to_owned())
+}
+
+pub fn sha256(file: &Path) -> Result<String> {
+    let mut file = fs::File::open(file)?;
+    let (mut hasher, mut buffer) = (Sha256::new(), vec![0; 1024 * 1024]);
+    loop {
+        match file.read(&mut buffer)? {
+            0 => break,
+            count => hasher.update(&buffer[..count]),
+        }
+    }
+    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+fn now() -> i64 {
+    jiff::Timestamp::now().as_second()
+}
+
+fn minute_of_day() -> u16 {
+    let time = jiff::Zoned::now().time();
+    (i32::from(time.hour()) * 60 + i32::from(time.minute())) as u16
+}
+
+/// From 23:00 until 07:00 goes over midnight.
+fn is_within((from, until): (u16, u16), minute: u16) -> bool {
+    if from <= until { (from..until).contains(&minute) } else { minute >= from || minute < until }
+}
+
+/// Every address in a text, and the ones that a range such as `[01-12]` stands for.
+pub fn addresses(text: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for word in text.split_whitespace() {
+        for address in expand(word) {
+            if parse_address(&address).is_ok() && !found.contains(&address) {
+                found.push(address);
+            }
+        }
+    }
+    found
+}
+
+/// At most this many from one range, because a typing mistake should not fill the list.
+const LONGEST_RANGE: usize = 1000;
+
+fn expand(address: &str) -> Vec<String> {
+    let range = || {
+        let (before, rest) = address.split_once('[')?;
+        let (range, after) = rest.split_once(']')?;
+        let (first, last) = range.split_once('-')?;
+        let numbers: (usize, usize) = (first.parse().ok()?, last.parse().ok()?);
+        // The host of an IPv6 address has brackets too, but no minus.
+        let count = numbers.1.checked_sub(numbers.0)?;
+        (count < LONGEST_RANGE).then_some((before, numbers, first.len(), after))
+    };
+    match range() {
+        Some((before, (first, last), width, after)) => {
+            (first..=last).map(|number| format!("{before}{number:0width$}{after}")).collect()
+        }
+        None => vec![address.to_owned()],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hours_can_go_over_midnight() {
+        let night = (23 * 60, 7 * 60);
+        assert!(is_within(night, 23 * 60) && is_within(night, 0) && is_within(night, 419));
+        assert!(!is_within(night, 420) && !is_within(night, 12 * 60));
+        assert!(is_within((60, 120), 60) && !is_within((60, 120), 120));
+    }
+
+    #[test]
+    fn a_login_leaves_the_address() {
+        let mut url = Url::parse("https://me:p%40ss@a.example/x").unwrap();
+        // "me:p@ss"
+        assert_eq!(take_login(&mut url).as_deref(), Some("Basic bWU6cEBzcw=="));
+        assert_eq!(url.as_str(), "https://a.example/x");
+        assert_eq!(take_login(&mut url), None);
+        assert_eq!([base64(b""), base64(b"f"), base64(b"fo"), base64(b"foo")], ["", "Zg==", "Zm8=", "Zm9v"]);
+    }
+
+    #[test]
+    fn only_web_addresses_are_taken() {
+        assert_eq!(parse_address(" a.example/b.zip ").unwrap().as_str(), "https://a.example/b.zip");
+        for wrong in ["", "hello", "file:///etc/passwd", "ftp://a.example/b", "javascript:alert(1)"] {
+            assert!(parse_address(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_text_gives_its_addresses_once() {
+        let text = "see https://a.example/x[08-10].zip\nand https://a.example/x09.zip, hello";
+        let found = addresses(text);
+        assert_eq!(found[..3], [8, 9, 10].map(|number| format!("https://a.example/x{number:02}.zip")));
+        assert_eq!(expand("http://[::1]/a"), ["http://[::1]/a"]);
+        assert_eq!(expand("a[1-99999]").len(), 1);
+        assert_eq!(expand("a[9-1]").len(), 1);
+    }
+}
