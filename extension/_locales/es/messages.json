@@ -38,9 +38,6 @@
   "sound": {
     "message": "Solo el sonido"
   },
-  "needsFfmpeg": {
-    "message": "Las calidades más altas necesitan ffmpeg. Mira Ajustes, Vídeos en Downspout."
-  },
   "played": {
     "message": "Reproducido en esta página"
   },
@@ -79,5 +76,11 @@
   },
   "loadSome": {
     "message": "Descargar $1 seleccionados"
+  },
+  "onlyThere": {
+    "message": "Esta página solo entrega sus vídeos a su propio reproductor."
+  },
+  "playFirst": {
+    "message": "Reproduce el vídeo un momento y vuelve a abrir esto."
   }
 }

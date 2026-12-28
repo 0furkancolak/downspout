@@ -78,13 +78,13 @@ Tarayıcılar, eklentilerin indirilenler sayfasını değiştirmesine izin verme
 
 ## Videolar
 
-Videoyu parça parça oynatan sayfalarda indirilecek tek bir dosya yoktur. Downspout bunlar için, YouTube dahil pek çok siteyi tanıyan [yt-dlp](https://github.com/yt-dlp/yt-dlp) ile görüntüyü ve sesi birleştiren [ffmpeg](https://ffmpeg.org) programlarını kullanır. Bunlar başkalarının ücretsiz programlarıdır ve Downspout'la gelmez: **Ayarlar, Videolar** sayfası hangilerinin olduğunu gösterir, eksikleri winget ya da Homebrew ile kurar veya komutunu verir.
+Pek çok sayfa videoyu yüzlerce küçük parça halinde oynatır, indirilecek tek bir dosya yoktur. Downspout parçaların listesini kendisi okur (HLS ve DASH), parçaları çok sayıda bağlantıyla indirir, görüntüyle sesi yeniden kodlamadan tek bir MP4'te birleştirir. Bunun için başka bir programa ihtiyaç duymaz.
 
-Sayfayı açın, eklentinin düğmesine basın, kaliteyi seçin. Adresi Downspout'a yapıştırmak da olur.
+Videoyu oynatın, eklentinin düğmesine basın, kaliteyi ya da yalnızca sesi seçin. Sayfanın veya listenin adresini Downspout'a yapıştırmak da olur.
 
-Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri. Örneğin YouTube'un koşulları, kendisinin sunmadığı indirmeleri yasaklar. Kopya korumalı ve giriş isteyen videolar inmez.
+Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri.
 
-Böyle bir site değiştiğinde videolarının yeniden inmesi için yt-dlp'nin güncellenmesi gerekebilir.
+YouTube çalışmaz, çünkü videolarını yalnızca kendi oynatıcısına verir. Kopya korumalı videolar, hâlâ süren yayınlar ve birden çok bölümden oluşan videolar da inmez. MP4 parçalarında H.264, H.265, AV1 ve AAC, eski tür parçalarda H.264 ile AAC çalışır. Eski tür parçalardaki diğer biçimler `.ts` dosyası olur.
 
 ## Neler yapmaz
 

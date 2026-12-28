@@ -26,8 +26,9 @@ What Downspout does so that a download cannot harm you, and what it cannot do.
 
 ## Videos
 
-- yt-dlp, ffmpeg and Deno are programs of others with the rights of your user. Downspout never installs them unasked, and only lets winget or Homebrew do it.
-- yt-dlp gets the address of the page and no cookies, and it does not read settings of its own that lie on the computer.
+- Lists and pieces come from strangers. Downspout reads them with its own Rust code and no `unsafe`, limits the size of each, and refuses what does not add up. A test joins thousands of files that were broken on purpose.
+- Cookies go only to the server of the address that you load, not to others that its list names.
+- Copy protection is refused and never worked around. Pieces with plain AES-128 are opened with the key that the server gives to every player.
 
 ## What it cannot do
 

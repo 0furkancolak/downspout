@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, ensure};
 use serde_json::{Value, json};
 
 use crate::{
-    engine::{parse_address, video},
+    engine::{parse_address, transfer::Secrets, video},
     files,
     inbox::{self, Letter},
     language::{self, say},
@@ -205,13 +205,14 @@ pub fn serve(data_folder: &Path) -> Result<()> {
 fn answer(message: &[u8], data_folder: &Path) -> Result<Value> {
     let message: Value = serde_json::from_slice(message).context("The message could not be read")?;
     if message["kind"] == "hello" {
-        let has_videos = video::find("yt-dlp").is_some();
-        return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION"), "hasVideos": has_videos }));
+        return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }));
     }
     if message["kind"] == "offer" {
         let url = parse_address(message["url"].as_str().unwrap_or_default())?;
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        let offer = runtime.block_on(video::offer(url.as_str(), message["page"].as_str()))?;
+        let text = |name: &str| message[name].as_str().filter(|text| !text.is_empty()).map(str::to_owned);
+        let secrets = Secrets { cookie: text("cookie"), user_agent: text("userAgent"), ..Secrets::default() };
+        let offer = runtime.block_on(video::offer(&url, text("page"), secrets))?;
         return Ok(json!({ "ok": true, "offer": offer }));
     }
     let letter: Letter = serde_json::from_value(message).context("The message is not known")?;

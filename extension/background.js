@@ -64,10 +64,23 @@ async function send(url, { page, name, video } = {}) {
     page: /^https?:/.test(page ?? "") ? page : null,
     name: name || null,
     video: video ?? null,
-    cookie: video ? "" : await cookiesFor(url),
+    cookie: await cookiesFor(url),
     userAgent: navigator.userAgent,
   });
   if (!answer?.ok) throw new Error(answer?.error ?? "Downspout did not answer");
+}
+
+/** Which qualities there are behind an address. */
+async function offer({ url, page }) {
+  const answer = await api.runtime.sendNativeMessage(HOST, {
+    kind: "offer",
+    url,
+    page: /^https?:/.test(page ?? "") ? page : null,
+    cookie: await cookiesFor(url),
+    userAgent: navigator.userAgent,
+  });
+  if (!answer?.ok) throw new Error(answer?.error ?? "Downspout did not answer");
+  return { offer: answer.offer };
 }
 
 function showProblem(error) {
@@ -135,7 +148,7 @@ function inTurn(work) {
 }
 
 function classify(url, type) {
-  // The pieces of its videos cannot be used alone. Its pages are asked as a whole.
+  // Its player gets the pieces in a way of its own, and alone they are of no use.
   if (url.hostname.endsWith(".googlevideo.com")) return null;
   const path = url.pathname.toLowerCase();
   if (/mpegurl|dash\+xml/.test(type) || /\.(m3u8|mpd)$/.test(path)) return "stream";
@@ -201,9 +214,10 @@ api.runtime.onMessage.addListener((message, sender, answer) => {
     return false;
   }
   // The button on a video lives in the page, and a page may only ask for the popup.
-  if (message.kind !== "send" || !sender.url?.startsWith(api.runtime.getURL(""))) return false;
-  send(message.url, message).then(
-    () => answer({ ok: true }),
+  const works = { send: () => send(message.url, message), offer: () => offer(message) };
+  if (!Object.hasOwn(works, message.kind) || !sender.url?.startsWith(api.runtime.getURL(""))) return false;
+  works[message.kind]().then(
+    (result) => answer({ ok: true, ...result }),
     (error) => answer({ ok: false, error: String(error?.message ?? error) }),
   );
   return true;

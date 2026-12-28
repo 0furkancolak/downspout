@@ -1,7 +1,9 @@
 const api = globalThis.browser ?? globalThis.chrome;
 const HOST = "app.downspout.host";
-const VIDEO_PAGE =
-  /^https?:\/\/([^/]+\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/.|vimeo\.com\/.|dailymotion\.com\/video|twitch\.tv\/.|tiktok\.com\/.|instagram\.com\/.|facebook\.com\/.|x\.com\/.|twitter\.com\/.|reddit\.com\/r\/|soundcloud\.com\/.|bilibili\.com\/.|streamable\.com\/.)/;
+/** Pages that give their videos only to their own player. */
+const ONLY_THERE = /^https?:\/\/([^/]+\.)?(youtube\.com|youtu\.be)\//;
+/** Names that say nothing about the video. */
+const EMPTY_NAME = /^(master|index|playlist|manifest|main|video|stream|chunklist|prog_index|hls|dash)?[\d_.-]*$/i;
 const $ = (id) => document.getElementById(id);
 const say = (key, ...values) => api.i18n.getMessage(key, values.map(String));
 
@@ -54,30 +56,27 @@ async function send(button, download) {
   return Boolean(answer?.ok);
 }
 
-async function showQualities(url, page) {
+async function showQualities(url, tab) {
+  const page = tab.url;
   $("video").hidden = false;
   $("qualities").replaceChildren();
   $("videoTitle").textContent = say("video");
   $("videoState").className = "";
   $("videoState").textContent = say("asking");
-  let answer;
-  try {
-    answer = await api.runtime.sendNativeMessage(HOST, { kind: "offer", url, page });
-  } catch (error) {
-    answer = { ok: false, error: error.message };
-  }
-  if (!answer.ok) {
+  const answer = await api.runtime.sendMessage({ kind: "offer", url, page });
+  if (!answer?.ok) {
     $("videoState").className = "problem";
-    $("videoState").textContent = answer.error;
+    $("videoState").textContent = answer?.error ?? say("missing");
     return;
   }
-  const { title, heights, hasAudio, joins } = answer.offer;
+  const { heights, hasAudio } = answer.offer;
+  const title = EMPTY_NAME.test(answer.offer.title) && tab.title ? tab.title : answer.offer.title;
   $("videoTitle").textContent = title;
   $("videoTitle").title = title;
-  $("videoState").textContent = joins ? "" : say("needsFfmpeg");
+  $("videoState").textContent = "";
   const choices = [[say("best"), "best"]];
   for (const { height, size } of heights) {
-    choices.push([[`${height}p`, bytes(size)].filter(Boolean).join(" \u00b7 "), { height }]);
+    choices.push([[`${height}p`, size && `\u2248 ${bytes(size)}`].filter(Boolean).join(" \u00b7 "), { height }]);
   }
   if (hasAudio) choices.push([say("sound"), "audio"]);
   for (const [label, video] of choices) {
@@ -87,14 +86,15 @@ async function showQualities(url, page) {
   }
 }
 
-function showPlayed(found, page) {
+function showPlayed(found, tab) {
+  const page = tab.url;
   $("media").hidden = found.length === 0;
   for (const { url, kind, size } of found) {
     const row = make("div", "", { className: "row" });
     const isStream = kind === "stream";
     const button = make("button", say(isStream ? "choose" : "load"));
     button.addEventListener("click", () =>
-      isStream ? showQualities(url, page) : send(button, { url, page }));
+      isStream ? showQualities(url, tab) : send(button, { url, page }));
     row.append(
       make("span", nameOf(url), { className: "name", title: url }),
       make("small", isStream ? say("stream") : bytes(size)),
@@ -203,7 +203,7 @@ async function look() {
   if (!tab || !/^https?:/.test(tab.url ?? "")) return;
   const key = `found-${tab.id}`;
   const played = (await api.storage.session.get({ [key]: [] }))[key];
-  showPlayed(played, tab.url);
+  showPlayed(played, tab);
   // Some pages, such as the store of the browser, let nobody in.
   const target = { tabId: tab.id, allFrames: true };
   const frames = await api.scripting.executeScript({ target, func: findFiles }).catch(() => []);
@@ -212,15 +212,20 @@ async function look() {
   for (const { url } of played) files.delete(url);
   showFiles([...files.values()], tab.url);
   if (!app) return;
-  if (VIDEO_PAGE.test(tab.url)) return showQualities(tab.url, tab.url);
-  // An unknown page is only asked when the person wants it, because that loads it once more.
-  if (results.some((result) => result.hasVideo)) {
-    $("video").hidden = false;
-    $("videoTitle").textContent = say("video");
-    const button = make("button", say("choose"));
-    button.addEventListener("click", () => showQualities(tab.url, tab.url));
-    $("qualities").append(button);
+  const stream = played.find(({ kind }) => kind === "stream");
+  if (stream) return showQualities(stream.url, tab);
+  if (!results.some((result) => result.hasVideo) || played.length > 0) return;
+  $("video").hidden = false;
+  $("videoTitle").textContent = say("video");
+  if (ONLY_THERE.test(tab.url)) {
+    $("videoState").textContent = say("onlyThere");
+    return;
   }
+  // Nothing has been played yet. The app can look into the page, which loads it once more, so the person decides.
+  $("videoState").textContent = say("playFirst");
+  const button = make("button", say("choose"));
+  button.addEventListener("click", () => showQualities(tab.url, tab));
+  $("qualities").append(button);
 }
 
 look();

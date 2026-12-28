@@ -38,9 +38,6 @@
   "sound": {
     "message": "Only the sound"
   },
-  "needsFfmpeg": {
-    "message": "Higher qualities need ffmpeg. See Settings, Videos in Downspout."
-  },
   "played": {
     "message": "Played on this page"
   },
@@ -79,5 +76,11 @@
   },
   "loadSome": {
     "message": "Download $1 selected"
+  },
+  "onlyThere": {
+    "message": "This page gives its videos only to its own player."
+  },
+  "playFirst": {
+    "message": "Play the video for a moment and open this again."
   }
 }

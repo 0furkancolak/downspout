@@ -36,7 +36,7 @@ const SMALLEST_PART: u64 = 128 * 1024;
 /// ones were not faster, and with 32 connections they took hundreds of megabytes.
 const BUFFER: usize = 512 * 1024;
 
-const LONGEST_SILENCE: Duration = Duration::from_secs(30);
+pub(super) const LONGEST_SILENCE: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 /// In a row without a single byte. With the waits between them, a connection that is gone for some minutes comes back.
@@ -138,7 +138,7 @@ pub struct Source {
 }
 
 impl Source {
-    fn request(&self, client: &Client) -> RequestBuilder {
+    pub(super) fn request(&self, client: &Client) -> RequestBuilder {
         // A packed answer would have another length than the file.
         let mut request = client.get(self.url.clone()).header(ACCEPT_ENCODING, "identity");
         let secrets = &self.secrets;
@@ -200,7 +200,7 @@ pub fn client() -> reqwest::Result<Client> {
         .build()
 }
 
-async fn send(request: RequestBuilder) -> Result<Response, Failure> {
+pub(super) async fn send(request: RequestBuilder) -> Result<Response, Failure> {
     match timeout(LONGEST_SILENCE * 2, request.send()).await {
         Ok(Ok(response)) => Ok(response),
         Ok(Err(error)) if error.is_builder() || error.is_redirect() => Err(Failure::Final(explain(error))),
@@ -210,7 +210,7 @@ async fn send(request: RequestBuilder) -> Result<Response, Failure> {
 }
 
 /// The innermost reason. The address is left out, because it can hold a secret.
-fn explain(error: reqwest::Error) -> String {
+pub(super) fn explain(error: reqwest::Error) -> String {
     let is_connect = error.is_connect();
     let host = error.url().and_then(|url| url.host_str()).unwrap_or("the server").to_owned();
     let error = error.without_url();
@@ -224,7 +224,7 @@ fn explain(error: reqwest::Error) -> String {
     }
 }
 
-fn check_status(response: &Response) -> Result<(), Failure> {
+pub(super) fn check_status(response: &Response) -> Result<(), Failure> {
     let status = response.status();
     if status.is_success() {
         return Ok(());
@@ -399,7 +399,15 @@ impl Live {
         *self.parts.lock().unwrap() = parts.iter().map(|part| LivePart::new(*part, false)).collect();
     }
 
-    /// For a video, where another program does the work.
+    pub fn note_connections(&self, count: usize) {
+        self.story.lock().unwrap().connections = count;
+    }
+
+    pub fn note_break(&self) {
+        self.story.lock().unwrap().broken += 1;
+    }
+
+    /// For a video, whose pieces are files of their own.
     pub fn show_progress(&self, received: u64, size: Option<u64>) {
         let end = size.unwrap_or(UNKNOWN_END).max(received);
         let mut parts = self.parts.lock().unwrap();

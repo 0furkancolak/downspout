@@ -78,13 +78,13 @@ A browser does not let an extension replace its downloads page. So the extension
 
 ## Videos
 
-Pages that play a video in pieces have no file to load. For them Downspout uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), which knows many pages, YouTube among them, and [ffmpeg](https://ffmpeg.org), which joins picture and sound. They are free programs of others and do not come with Downspout: **Settings, Videos** shows which are there and installs the missing ones with winget or Homebrew, or gives you the command.
+Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that.
 
-Open the page, press the button of the extension and choose a quality. Or paste the address into Downspout.
+Play the video, press the button of the extension and choose a quality, or only the sound. Or paste the address of the page or of the list into Downspout.
 
-Load only what you may: your own videos, free ones, or those whose owner and page allow it. The terms of YouTube, for one, forbid downloads that it does not offer itself. Videos with copy protection do not work, and neither do those behind a login.
+Load only what you may: your own videos, free ones, or those whose owner and page allow it.
 
-When such a page changes, it can take an update of yt-dlp until its videos load again.
+YouTube does not work, because it gives its videos only to its own player. The same goes for copy protection, streams that are still running, and videos made of several sections. H.264, H.265, AV1 and AAC in MP4 pieces work, and H.264 with AAC in older ones. Anything else in older pieces becomes a `.ts` file.
 
 ## What it does not do
 

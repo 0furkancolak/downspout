@@ -24,7 +24,7 @@ TEXTS = {
         "speed_note": "Kazanç, sunucu her bağlantıyı sınırladığında büyüktür. Hızlı bir sunucudaki küçük dosyada kazanç olmaz ve hiçbir program hattınızı hızlandıramaz.",
         "points": [
             ("Tarayıcının indirmeleri burada", "Eklentiyle Chrome, Edge, Brave, Vivaldi ve Firefox indirmeleri Downspout'a gelir. Chromium tabanlı tarayıcılarda indirilenler sayfası da Downspout'u açar."),
-            ("Sayfadaki videolar ve dosyalar", "Eklenti sayfada ne varsa listeler. Videoyu istediğiniz kalitede ya da yalnızca sesini indirirsiniz. Bunun için ücretsiz yt-dlp programı gerekir."),
+            ("Sayfadaki videolar ve dosyalar", "Eklenti sayfada ne varsa listeler. Videoyu istediğiniz kalitede ya da yalnızca sesini indirirsiniz. Başka program gerekmez."),
             ("Diskteki yeri baştan ayrılır", "Sığmayan dosya daha başlamadan söylenir, uzun indirme sonunda dolu bir diskle karşılaşmaz."),
             ("Kaldığı yerden devam", "Bağlantı kopsa ya da bilgisayar kapansa da inen kısım durur. Sunucudaki dosya değiştiyse baştan başlar."),
             ("Gece indir, bitince kapat", "İndirmenin başlayacağı saati siz seçersiniz. Hepsi bitince Downspout bilgisayarı uyutabilir ya da kapatabilir."),
@@ -45,7 +45,7 @@ TEXTS = {
         "speed_note": "The gain is large when a server limits each connection. A small file from a fast server gains nothing, and no program can make your line faster.",
         "points": [
             ("Your browser's downloads, here", "With the extension, downloads of Chrome, Edge, Brave, Vivaldi and Firefox go to Downspout. In Chromium browsers the downloads page opens it too."),
-            ("Videos and files of a page", "The extension lists what is on a page. You load a video in the quality you want, or only its sound. That needs yt-dlp, a free program."),
+            ("Videos and files of a page", "The extension lists what is on a page. You load a video in the quality you want, or only its sound. No other program is needed."),
             ("Its place on the disk comes first", "A file that does not fit is refused before it begins, so a long download never meets a full disk at its end."),
             ("Goes on where it stopped", "What is loaded stays when the line breaks or the computer turns off. If the file on the server changed, it starts again."),
             ("Download at night, then shut down", "You choose the time a download begins. When everything is finished, Downspout can put the computer to sleep or shut it down."),

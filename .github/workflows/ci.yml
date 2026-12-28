@@ -44,3 +44,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --features driver -- -D warnings
       - run: cargo test --locked --features driver --no-fail-fast
+      - name: Install ffmpeg, which makes and judges the videos of the tests
+        run: |
+          case "$RUNNER_OS" in
+            Linux) sudo apt-get install --yes --no-install-recommends ffmpeg ;;
+            macOS) brew install --quiet ffmpeg ;;
+            Windows) choco install ffmpeg --yes --no-progress ;;
+          esac
+      - run: cargo test --locked --features driver --test video -- --ignored

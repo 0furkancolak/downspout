@@ -721,21 +721,25 @@ impl Engine {
     }
 
     /// The unfinished one is a folder here, because a video comes in several files that are joined at the end.
-    async fn load_video(&self, id: u64, cancel: &CancellationToken, live: &Live) -> Result<(), Failure> {
+    async fn load_video(&self, id: u64, cancel: &CancellationToken, live: &Arc<Live>) -> Result<(), Failure> {
         let gone = || Failure::Final("The download is not in the list any more".into());
         let fail = |error: anyhow::Error| Failure::Final(format!("{error:#}"));
-        let (download, rules) = {
+        let (download, secrets, usual) = {
             let mut list = self.list();
-            let rules = list.rules.clone();
-            (list.entry(id).ok_or_else(gone)?.download.clone(), rules)
+            let usual = list.rules.connections;
+            let entry = list.entry(id).ok_or_else(gone)?;
+            (entry.download.clone(), entry.secrets.clone(), usual)
         };
+        let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
         live.set(&download.parts);
         let job = video::Job {
-            url: &download.url,
-            page: download.page.as_deref(),
+            client: &self.0.client,
+            limiter: &self.0.limiter,
+            url: &url,
+            page: download.page.clone(),
+            secrets,
             quality: download.video.ok_or_else(gone)?,
-            connections: download.connections.or(rules.connections),
-            rate: rules.rate,
+            connections: download.connections.or(usual),
             cancel,
         };
         let found = job.find().await?;

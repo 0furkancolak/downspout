@@ -7,23 +7,27 @@ description = "A download manager: every download, in one calm window"
 license = "Apache-2.0"
 
 [dependencies]
+# Some streams come encrypted with a key that their list names.
+aes = "0.9"
 anyhow = "1"
 # Pins one gpui distribution (gpui 0.3.0), the same as Swale. Never add gpui, gpui-pre or gpui-fast next to it.
 gpui-kit = "=1.1.0"
+cbc = "0.2"
 jiff = "0.2"
 percent-encoding = "2"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "stream", "system-proxy"] }
+roxmltree = "0.21"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sys-locale = "0.3"
 sha2 = "0.11"
-tokio = { version = "1", features = ["io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 trash = "5"
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["fs"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Keeps the Mac awake while something downloads.

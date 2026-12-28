@@ -38,9 +38,6 @@
   "sound": {
     "message": "Yalnızca ses"
   },
-  "needsFfmpeg": {
-    "message": "Daha yüksek kaliteler için ffmpeg gerekir. Downspout'ta Ayarlar, Videolar bölümüne bakın."
-  },
   "played": {
     "message": "Bu sayfada oynatılanlar"
   },
@@ -79,5 +76,11 @@
   },
   "loadSome": {
     "message": "Seçilen $1 dosyayı indir"
+  },
+  "onlyThere": {
+    "message": "Bu site videolarını yalnızca kendi oynatıcısına veriyor."
+  },
+  "playFirst": {
+    "message": "Videoyu kısa süre oynatıp burayı yeniden açın."
   }
 }
