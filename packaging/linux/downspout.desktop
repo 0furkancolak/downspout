@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Downspout
+GenericName=Download Manager
+Comment=Fast downloads, in one calm window
+Comment[tr]=Hızlı indirmeler, tek bir sakin pencerede
+Exec=downspout %U
+TryExec=downspout
+Icon=downspout
+Terminal=false
+Categories=Network;FileTransfer;
+Keywords=download;downloader;accelerator;resume;
+StartupWMClass=downspout

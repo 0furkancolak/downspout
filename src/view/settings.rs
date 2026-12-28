@@ -135,8 +135,9 @@ impl SettingsView {
             .child(h_flex().pl_5().child(show))
             .child(step(
                 "3",
-                "Right click a link and choose “Download with Downspout”. The button of the extension can send all \
-                 downloads here.",
+                "Right click a link and choose “Download with Downspout”. All other downloads \
+                 come here too, and the downloads page of the browser opens this window. The button of the \
+                 extension turns that off.",
             ))
             .child(div().pt_2().text_xs().text_color(muted).child(
                 "The extension passes on the address, the page and the cookies of the server, so that downloads \

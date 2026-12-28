@@ -488,7 +488,7 @@ impl Workspace {
         let closed = cx.global::<runtime::Runtime>().handle().spawn(async move { engine.close().await });
         cx.spawn(async move |_, cx| {
             _ = closed.await;
-            _ = cx.update(|cx| cx.quit());
+            cx.update(|cx| cx.quit());
         })
         .detach();
     }

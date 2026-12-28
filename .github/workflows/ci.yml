@@ -1,0 +1,46 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Without debug information the build fits on the disk of a runner.
+  CARGO_PROFILE_DEV_DEBUG: 0
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # A private repository pays for its minutes, and those of a Mac cost ten times as much. So a push there runs
+        # only on Linux, and `workflow_dispatch` runs on all three. A public one always runs on all three.
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || !github.event.repository.private) && '["ubuntu-22.04", "macos-15", "windows-2022"]' || '["ubuntu-22.04"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install system packages
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends
+          pkg-config libssl-dev libfontconfig-dev libfreetype-dev libwayland-dev
+          libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev
+      - run: rustup toolchain install
+      - run: rustup component add rustfmt clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --features driver -- -D warnings
+      - run: cargo test --locked --features driver --no-fail-fast

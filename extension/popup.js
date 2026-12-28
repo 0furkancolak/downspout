@@ -2,7 +2,7 @@ const api = globalThis.browser ?? globalThis.chrome;
 const catches = document.getElementById("catches");
 const state = document.getElementById("state");
 
-api.storage.local.get("catches").then((stored) => (catches.checked = stored.catches ?? false));
+api.storage.local.get({ catches: true }).then((stored) => (catches.checked = stored.catches));
 catches.addEventListener("change", () => api.storage.local.set({ catches: catches.checked }));
 
 api.runtime.sendNativeMessage("app.downspout.host", { kind: "hello" }).then(

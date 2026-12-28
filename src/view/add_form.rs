@@ -101,7 +101,7 @@ impl AddForm {
             return None;
         }
         let is_one = self.found.len() == 1;
-        let text = |field: &Entity<InputState>| Some(field.read(cx).value().to_string()).filter(|_| is_one);
+        let text = |field: &Entity<InputState>| is_one.then(|| field.read(cx).value().to_string());
         let (name, sha256) = (text(&self.name), text(&self.sha256));
         let mut last = None;
         for url in &self.found {
