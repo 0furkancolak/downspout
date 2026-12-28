@@ -80,7 +80,7 @@ A browser does not let an extension replace its downloads page. So the extension
 
 Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that.
 
-Play the video, press the button of the extension and choose a quality, or only the sound. Or paste the address of the page or of the list into Downspout.
+Play the video, press the button of the extension and choose a quality, or only the sound. Or paste the address of the list (`.m3u8` or `.mpd`) into Downspout.
 
 Load only what you may: your own videos, free ones, or those whose owner and page allow it.
 
