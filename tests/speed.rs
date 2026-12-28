@@ -215,7 +215,14 @@ async fn download(name: &str, url: &str, connections: Option<usize>, patience: D
         tokio::time::timeout(left, changes.changed()).await.expect("the download takes too long").unwrap();
     };
     let time = begin.elapsed();
-    let bytes = std::fs::metadata(done.file().unwrap()).unwrap().len();
+    let file = done.file().unwrap();
+    let bytes = std::fs::metadata(&file).unwrap().len();
+    if std::env::var_os("DOWNSPOUT_SPEED_DISK").is_some() {
+        // The file can be used before that. The system still writes what it has in memory.
+        let begin = Instant::now();
+        std::fs::OpenOptions::new().write(true).open(&file).unwrap().sync_all().unwrap();
+        println!("then {:.1} s until the disk is done", begin.elapsed().as_secs_f64());
+    }
     engine.close().await;
     std::fs::remove_dir_all(&folder).unwrap();
     Measured { bytes, time }
