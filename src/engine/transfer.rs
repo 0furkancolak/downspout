@@ -408,26 +408,28 @@ impl Live {
         let start = Duration::from_secs_f64(*self.answer.lock().unwrap() * ANSWERS_TO_START);
         let known = |part: &&LivePart| part.saved.end != UNKNOWN_END;
         let numbered = || parts.iter().enumerate().filter(|(_, part)| known(part) && part.is_busy());
-        let (longest, part) = numbered().max_by_key(|(_, part)| part.saved.end - part.next)?;
         let middle = |part: &LivePart| part.next + (part.saved.end - part.next) / 2;
         let is_worth_it = |part: &LivePart| {
             part.saved.end - part.next >= SMALLEST_PART
                 && part.time_left().is_some_and(|time| time >= start.max(WORTH_CUTTING))
         };
-        let (from, at, takeovers) = if part.saved.end.saturating_sub(part.asked) >= 2 * SMALLEST_PART {
-            // What was asked for already is left alone.
-            (longest, middle(part).max(part.asked), 0)
-        } else if let Some((slowest, part)) =
-            numbered().filter(|(_, part)| is_worth_it(part)).max_by_key(|(_, part)| part.time_left())
-        {
-            (slowest, middle(part), 0)
-        } else {
-            let is_silent = |part: &LivePart| {
-                part.heard.elapsed() >= start.max(TAKEOVER) * 2u32.pow(part.takeovers.min(6))
+        // What was asked for already is left alone.
+        let not_asked = |part: &LivePart| part.saved.end.saturating_sub(part.asked);
+        let has_more = numbered().filter(|(_, part)| not_asked(part) >= 2 * SMALLEST_PART);
+        let (from, at, takeovers) =
+            if let Some((longest, part)) = has_more.max_by_key(|(_, part)| part.saved.end - part.next) {
+                (longest, middle(part).max(part.asked), 0)
+            } else if let Some((slowest, part)) =
+                numbered().filter(|(_, part)| is_worth_it(part)).max_by_key(|(_, part)| part.time_left())
+            {
+                (slowest, middle(part), 0)
+            } else {
+                let is_silent = |part: &LivePart| {
+                    part.heard.elapsed() >= start.max(TAKEOVER) * 2u32.pow(part.takeovers.min(6))
+                };
+                let (silent, part) = numbered().find(|(_, part)| is_silent(part))?;
+                (silent, part.next, part.takeovers + 1)
             };
-            let (silent, part) = numbered().find(|(_, part)| is_silent(part))?;
-            (silent, part.next, part.takeovers + 1)
-        };
         let from = &mut parts[from];
         let end = std::mem::replace(&mut from.saved.end, at);
         let mut part = LivePart::new(Part { start: at, written: at, end }, true);
@@ -547,9 +549,10 @@ impl Transfer {
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
-            for _ in 0..wanted {
-                // Taken here, so that the first answer goes to the first part.
-                let Some(index) = transfer.live.take() else { break };
+            // All are taken before the first one asks. It asks for everything, and then nothing would be left to take.
+            let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take()).collect();
+            for index in indexes {
+                // The first answer goes to the first part.
                 workers.spawn(Arc::clone(&transfer).work(index, first.take()));
             }
             let mut failure = None;
@@ -858,6 +861,16 @@ mod tests {
         live.release(0);
         assert_eq!(live.received(), 0);
         assert_eq!(live.take(), Some(0));
+    }
+
+    #[test]
+    fn one_that_asked_for_everything_does_not_hide_what_others_have() {
+        let live = Live::default();
+        live.set(&[whole(Some(64 * SMALLEST_PART))]);
+        assert_eq!((live.take(), live.take()), (Some(0), Some(1)));
+        live.ask_all(0);
+        live.accept(1, 8 * SMALLEST_PART as usize);
+        assert_eq!(live.take(), Some(2));
     }
 
     #[test]
