@@ -6,7 +6,7 @@ cargo clippy --all-targets --features driver -- -D warnings
 cargo test --features driver
 ```
 
-- `src/engine/` downloads, and knows nothing of the window. `tests/engine.rs` runs it against a server that misbehaves on purpose, and `tests/speed.rs` measures it.
+- `src/engine/` downloads, and knows nothing of the window. `tests/engine.rs` runs it against a server that misbehaves on purpose, and `tests/speed.rs` measures it. `cargo test --test video -- --ignored` tries videos, and needs yt-dlp, ffmpeg and python3.
 - `src/view/` is the window. Its tests click and type without a screen.
 - `extension/` is the part in the browser, and `src/browser.rs` its other end.
 - `src/words.txt` has every word of the window in every language, one column each. A test finds the ones that are missing.

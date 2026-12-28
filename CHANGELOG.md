@@ -6,8 +6,11 @@ The first version.
 
 - Downloads over up to 32 connections, as many as make it faster, with pause, resume and a new start after a crash
 - Connections are used again instead of made anew, and one that is slow or silent is replaced, so the last part of a file does not drag
+- The place on the disk is reserved before the first byte, and a file that does not fit is refused then
+- Videos of pages in a chosen quality, with yt-dlp and ffmpeg
 - Queue, speed limit, hours, folders by kind, SHA-256
-- An extension that hands the downloads of Chromium browsers and Firefox to the app
+- An extension that hands the downloads of Chromium browsers and Firefox to the app, and finds the videos and files of a page
 - A start time for each download, and quitting, sleep or shutdown when everything is finished
+- More details for those who want them: the server, times, and every connection by itself
 - English, Turkish, German and Spanish
 - Packages for macOS, Windows and Linux

@@ -17,7 +17,11 @@ English | [Türkçe](README.tr.md)
 - **Loads a file in parts.** Downspout begins with 8 connections and adds more, up to 32, for as long as that makes the download faster. One that is done takes over half of the longest part that is left.
 - **Goes on after a pause, a broken line or a restart.** If the file on the server changed in between, it starts again and never mixes the two.
 - **Takes the place of the browser's downloads.** Every download of Chrome, Edge, Brave, Vivaldi, Chromium or Firefox can go to Downspout, also from sites with a login. In Chromium browsers the downloads page opens Downspout.
+- **Finds what is on a page.** The button of the extension lists the videos, music, documents and archives of a page, and you take one or all. A small button lies on every video.
+- **Loads videos in the quality you choose.** From best to 360p, or only the sound, also from pages that play them in pieces (HLS, DASH). [What that needs](#videos).
 - **Keeps order.** A queue, a speed limit for all downloads together, hours in which it may download, and folders by kind of file.
+- **Takes its place on the disk first.** A file that does not fit is refused before it begins, together with what the other downloads still need. What you remove gives its place back.
+- **Shows how it is done, to those who ask.** **More details** has the server, its answer time, the average and the highest speed, and every connection by itself.
 - **Checks the file.** Give it a SHA-256, and only the right file gets its name.
 - **Works at night.** A download can begin at a time you choose, or all of them only in certain hours. When everything is finished, Downspout can quit, or put the computer to sleep or shut it down, with a minute to stop it.
 - **Speaks your language.** English, Turkish, German and Spanish. It follows the system, and the settings can change it.
@@ -72,10 +76,20 @@ This is needed once. A browser only installs an extension without these steps wh
 
 A browser does not let an extension replace its downloads page. So the extension sees that the page opens, closes it and brings Downspout to the front. Private windows are left alone.
 
+## Videos
+
+Pages that play a video in pieces have no file to load. For them Downspout uses [yt-dlp](https://github.com/yt-dlp/yt-dlp), which knows many pages, YouTube among them, and [ffmpeg](https://ffmpeg.org), which joins picture and sound. They are free programs of others and do not come with Downspout: **Settings, Videos** shows which are there and installs the missing ones with winget or Homebrew, or gives you the command.
+
+Open the page, press the button of the extension and choose a quality. Or paste the address into Downspout.
+
+Load only what you may: your own videos, free ones, or those whose owner and page allow it. The terms of YouTube, for one, forbid downloads that it does not offer itself. Videos with copy protection do not work, and neither do those behind a login.
+
+When such a page changes, it can take an update of yt-dlp until its videos load again.
+
 ## What it does not do
 
 - No FTP, BitTorrent or magnet links.
-- No videos out of streaming sites (HLS, DASH), and nothing with copy protection.
+- Nothing with copy protection, and no live streams while they run.
 - A download that begins by sending a form (POST) is asked for again as a plain address, and some servers refuse that. Turn the extension off for such a site.
 - On Linux the computer may go to sleep during a download. It goes on afterwards.
 

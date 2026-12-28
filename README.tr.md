@@ -17,7 +17,11 @@ macOS, Windows ve Linux için ücretsiz indirme yöneticisi. Dosyayı birden faz
 - **Dosyayı parça parça indirir.** Downspout 8 bağlantıyla başlar, indirme hızlandıkça 32'ye kadar bağlantı ekler. İşi biten bağlantı, kalan en uzun parçanın yarısını üstlenir.
 - **Duraklatma, kopan bağlantı ve yeniden başlatmadan sonra devam eder.** Sunucudaki dosya bu arada değiştiyse baştan başlar, ikisini asla karıştırmaz.
 - **Tarayıcının indirmelerinin yerini alır.** Chrome, Edge, Brave, Vivaldi, Chromium ve Firefox'taki her indirme, giriş isteyen sitelerdekiler de dahil, Downspout'a gelebilir. Chromium tabanlı tarayıcılarda indirilenler sayfası Downspout'u açar.
+- **Sayfada ne varsa bulur.** Eklentinin düğmesi sayfadaki videoları, müzikleri, belgeleri ve arşivleri listeler; birini ya da hepsini alırsınız. Her videonun üstünde küçük bir düğme de durur.
+- **Videoyu seçtiğiniz kalitede indirir.** En iyisinden 360p'ye kadar ya da yalnızca sesi, parça parça oynatan (HLS, DASH) sayfalardan da. [Bunun için gerekenler](#videolar).
 - **Düzeni korur.** Sıra, bütün indirmeler için ortak hız sınırı, indirme saatleri ve türe göre klasörler vardır.
+- **Diskteki yerini baştan ayırır.** Sığmayan dosyayı, öbür indirmelerin gerektirdiği yeri de hesaba katarak, başlamadan reddeder. Kaldırdığınız indirmenin yeri geri verilir.
+- **Merak edene nasıl yaptığını gösterir.** **Daha fazla ayrıntı** düğmesi sunucuyu, yanıt süresini, ortalama ve en yüksek hızı, her bağlantıyı tek tek gösterir.
 - **Dosyayı denetler.** SHA-256 değerini verirseniz yalnızca doğru dosya adını alır.
 - **Gece çalışır.** İndirme seçtiğiniz saatte başlar ya da hepsi yalnızca belirli saatlerde iner. Hepsi bitince Downspout kapanabilir, bilgisayarı uyutabilir ya da kapatabilir; iptal etmek için bir dakikanız olur.
 - **Dilinizi konuşur.** Türkçe, İngilizce, Almanca ve İspanyolca. Sistemin dilini izler, ayarlardan değiştirilebilir.
@@ -72,10 +76,20 @@ Bu yalnızca bir kez gerekir. Tarayıcı bir eklentiyi bu adımlar olmadan yaln�
 
 Tarayıcılar, eklentilerin indirilenler sayfasını değiştirmesine izin vermez. Bu yüzden eklenti sayfanın açıldığını görür, onu kapatır ve Downspout'u öne getirir. Gizli pencerelere dokunmaz.
 
+## Videolar
+
+Videoyu parça parça oynatan sayfalarda indirilecek tek bir dosya yoktur. Downspout bunlar için, YouTube dahil pek çok siteyi tanıyan [yt-dlp](https://github.com/yt-dlp/yt-dlp) ile görüntüyü ve sesi birleştiren [ffmpeg](https://ffmpeg.org) programlarını kullanır. Bunlar başkalarının ücretsiz programlarıdır ve Downspout'la gelmez: **Ayarlar, Videolar** sayfası hangilerinin olduğunu gösterir, eksikleri winget ya da Homebrew ile kurar veya komutunu verir.
+
+Sayfayı açın, eklentinin düğmesine basın, kaliteyi seçin. Adresi Downspout'a yapıştırmak da olur.
+
+Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri. Örneğin YouTube'un koşulları, kendisinin sunmadığı indirmeleri yasaklar. Kopya korumalı ve giriş isteyen videolar inmez.
+
+Böyle bir site değiştiğinde videolarının yeniden inmesi için yt-dlp'nin güncellenmesi gerekebilir.
+
 ## Neler yapmaz
 
 - FTP, BitTorrent ve magnet bağlantıları yoktur.
-- Yayın sitelerinden video (HLS, DASH) ya da kopya korumalı içerik indirmez.
+- Kopya korumalı içerik ve sürmekte olan canlı yayın indirmez.
 - Form göndererek (POST) başlayan indirme düz adres olarak yeniden istenir, bazı sunucular bunu reddeder. Böyle bir sitede eklentiyi kapatın.
 - Linux'ta bilgisayar indirme sırasında uykuya geçebilir. İndirme sonra devam eder.
 
