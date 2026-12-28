@@ -19,6 +19,7 @@ English | [Türkçe](README.tr.md)
 - **Takes the place of the browser's downloads.** Every download of Chrome, Edge, Brave, Vivaldi, Chromium or Firefox can go to Downspout, also from sites with a login. In Chromium browsers the downloads page opens Downspout.
 - **Keeps order.** A queue, a speed limit for all downloads together, hours in which it may download, and folders by kind of file.
 - **Checks the file.** Give it a SHA-256, and only the right file gets its name.
+- **Works at night.** A download can begin at a time you choose, or all of them only in certain hours. When everything is finished, Downspout can quit, or put the computer to sleep or shut it down, with a minute to stop it.
 - **Speaks your language.** English, Turkish, German and Spanish. It follows the system, and the settings can change it.
 - **Adds many at once.** Paste any text with addresses in it. `part[01-12].rar` stands for twelve files.
 

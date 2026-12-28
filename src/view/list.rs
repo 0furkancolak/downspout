@@ -96,8 +96,8 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         .on_action(cx.listener(|workspace, _: &PasteAddress, window, cx| workspace.open_form(window, cx)))
         .child(rows)
         .vertical_scrollbar(workspace.scroll())
-        .context_menu(move |menu_content, _, cx| match menu.upgrade() {
-            Some(workspace) => fill_menu(menu_content, &workspace, cx),
+        .context_menu(move |menu_content, window, cx| match menu.upgrade() {
+            Some(workspace) => fill_menu(menu_content, &workspace, window, cx),
             None => menu_content,
         });
     v_flex().flex_1().min_h_0().child(head).child(rows).into_any_element()
@@ -214,7 +214,12 @@ fn render_row(
         .child(cell(speed, SPEED))
         .child(cell(left, LEFT))
         .when(is_wide, |this| this.child(cell(format::moment(download.added), ADDED)))
-        .child(div().flex_shrink_0().w(px(BUTTON)).child(row_button(id, state, cx)))
+        .child(div().flex_shrink_0().w(px(BUTTON)).child(row_button(
+            id,
+            state,
+            download.waits_until().is_some(),
+            cx,
+        )))
         // The menu is about the row under the pointer.
         .on_mouse_down(
             MouseButton::Right,
@@ -233,8 +238,9 @@ fn render_row(
 }
 
 /// The one thing that is most often wanted next.
-fn row_button(id: u64, state: State, cx: &mut Context<Workspace>) -> Button {
+fn row_button(id: u64, state: State, waits_for_time: bool, cx: &mut Context<Workspace>) -> Button {
     let (icon, label) = match state {
+        State::Queued if waits_for_time => (IconName::Play, "Start now"),
         State::Queued | State::Downloading | State::Checking => (IconName::Pause, "Pause"),
         State::Paused => (IconName::Play, "Resume"),
         State::Failed => (IconName::RotateCw, "Try again"),
@@ -252,7 +258,12 @@ fn row_button(id: u64, state: State, cx: &mut Context<Workspace>) -> Button {
         }))
 }
 
-fn fill_menu(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupMenu {
+fn fill_menu(
+    menu: PopupMenu,
+    workspace: &Entity<Workspace>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let selected = workspace.read(cx).selected_items();
     let Some(first) = selected.first() else { return menu };
     type Act = fn(&mut Workspace, &mut Window, &mut Context<Workspace>);
@@ -275,6 +286,26 @@ fn fill_menu(menu: PopupMenu, workspace: &Entity<Workspace>, cx: &App) -> PopupM
             })
             .disabled(!has(&[State::Queued, State::Downloading, State::Paused, State::Failed])),
         ),
+    };
+    let menu = if has(&[State::Queued, State::Downloading, State::Paused, State::Failed]) {
+        let workspace = workspace.downgrade();
+        let now = item("Start now", |workspace, _, cx| workspace.begin_now(cx));
+        let menu = if selected.iter().any(|shown| shown.download.waits_until().is_some()) {
+            menu.item(now)
+        } else {
+            menu
+        };
+        menu.submenu(t("Start at"), window, cx, move |menu, _, _| {
+            let menu = menu.max_h(px(300.)).scrollable(true);
+            (0..24).fold(menu, |menu, hour| {
+                let workspace = workspace.clone();
+                menu.item(PopupMenuItem::new(format!("{hour:02}:00")).on_click(move |_, _, cx| {
+                    _ = workspace.update(cx, |workspace, cx| workspace.begin_at(hour * 60, cx));
+                }))
+            })
+        })
+    } else {
+        menu
     };
     menu.item(
         item("Show in folder", |workspace, _, cx| workspace.show_in_folder(cx))

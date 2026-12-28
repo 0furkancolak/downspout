@@ -1,6 +1,6 @@
 //! The window without a screen: what clicks and keys do to the list.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use gpui_kit::{
     AnyWindowHandle, AppContext as _, ClipboardItem, ElementId, Entity, TestAppContext, VisualTestContext,
@@ -9,9 +9,10 @@ use gpui_kit::{
     test::TestWindowExt as _,
 };
 
-use super::{Workspace, sidebar::Filter};
+use super::{Workspace, ending::Ending, sidebar::Filter};
 use crate::{
-    engine::{Engine, State, Wish},
+    engine::{Engine, State, Wish, next_time},
+    platform::Power,
     runtime::Runtime,
     settings::Settings,
 };
@@ -147,13 +148,54 @@ fn copied_addresses_are_in_the_form_and_enter_the_list(cx: &mut TestAppContext) 
     trial.draw(cx);
     cx.write_to_clipboard(ClipboardItem::new_string("see http://127.0.0.1:9/part[1-3].rar and more".into()));
     trial.press(&secondary("n"), cx);
-    trial.click("starts-now", cx);
+    trial.click("start", cx);
+    for _ in 0..3 {
+        trial.press("down", cx);
+    }
+    trial.press("enter", cx);
     trial.click("add", cx);
     let shown = trial.engine.shown();
     let names: Vec<&str> = shown.iter().map(|shown| shown.download.name.as_str()).collect();
     assert_eq!(names, ["part3.rar", "part2.rar", "part1.rar"]);
     assert!(shown.iter().all(|shown| shown.download.state == State::Paused));
     assert!(!trial.window.update(cx, |_, window, cx| window.has_active_dialog(cx)).unwrap());
+}
+
+#[gpui_kit::test]
+fn a_download_with_a_time_waits_for_it(cx: &mut TestAppContext) {
+    let trial = open("time", &[], cx);
+    trial.draw(cx);
+    cx.write_to_clipboard(ClipboardItem::new_string("http://127.0.0.1:9/night.iso".into()));
+    trial.press(&secondary("n"), cx);
+    trial.click("start", cx);
+    trial.press("down", cx);
+    trial.press("down", cx);
+    trial.press("enter", cx);
+    trial.click("add", cx);
+    let shown = trial.engine.shown().remove(0).download;
+    assert_eq!((shown.state, shown.begins), (State::Queued, Some(next_time(2 * 60))));
+}
+
+#[gpui_kit::test]
+fn the_countdown_to_the_end_can_be_stopped(cx: &mut TestAppContext) {
+    let trial = open("ending", &["a.zip"], cx);
+    let start = |cx: &mut TestAppContext| {
+        cx.update(|cx| cx.set_global(Ending::Power(Power::ShutDown)));
+        let workspace = trial.workspace.clone();
+        trial
+            .window
+            .update(cx, |_, window, cx| {
+                workspace.update(cx, |workspace, cx| workspace.start_countdown(window, cx));
+            })
+            .unwrap();
+    };
+    start(cx);
+    cx.executor().advance_clock(Duration::from_secs(5));
+    cx.run_until_parked();
+    trial.draw(cx);
+    trial.click("cancel-ending", cx);
+    assert_eq!(cx.update(|cx| *cx.global::<Ending>()), Ending::Nothing);
+    trial.window.update(cx, |_, window, _| assert!(window.try_find("countdown").is_none())).unwrap();
 }
 
 #[gpui_kit::test]

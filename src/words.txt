@@ -65,6 +65,22 @@ One address in a line. [01-12] stands for all numbers from 01 to 12. | Her satı
 {} files | {} dosya | {} Dateien | {} archivos
 Choose… | Seç… | Wählen… | Elegir…
 Start now | Hemen başlat | Sofort starten | Empezar ahora
+Start | Başlangıç | Start | Inicio
+Start at | Şu saatte başlat | Starten um | Empezar a las
+Starts at {} | {} saatinde başlar | Startet um {} | Empieza a las {}
+Now | Hemen | Sofort | Ahora
+At a time | Belirli bir saatte | Zu einer Uhrzeit | A una hora
+By hand | Elle | Von Hand | A mano
+When everything is finished | Hepsi bitince | Wenn alles fertig ist | Cuando todo termine
+This counts once and is not kept. You have a minute to stop it. | Bir kez geçerlidir, sonra sıfırlanır. İptal etmek için bir dakikanız olur. | Das gilt einmal und wird nicht gespeichert. Sie haben eine Minute, um es abzubrechen. | Vale una sola vez y no se guarda. Tienes un minuto para cancelarlo.
+Then: {} | Sonra: {} | Danach: {} | Después: {}
+Do nothing | Hiçbir şey yapma | Nichts tun | No hacer nada
+Put the computer to sleep | Bilgisayarı uyut | Rechner in den Ruhezustand | Suspender el ordenador
+Shut the computer down | Bilgisayarı kapat | Rechner herunterfahren | Apagar el ordenador
+Everything is finished. Downspout quits in {} s. | Hepsi bitti. Downspout {} sn sonra kapanacak. | Alles ist fertig. Downspout beendet sich in {} Sek. | Todo ha terminado. Downspout se cerrará en {} s.
+Everything is finished. The computer goes to sleep in {} s. | Hepsi bitti. Bilgisayar {} sn sonra uyuyacak. | Alles ist fertig. Der Rechner geht in {} Sek. in den Ruhezustand. | Todo ha terminado. El ordenador se suspenderá en {} s.
+Everything is finished. The computer shuts down in {} s. | Hepsi bitti. Bilgisayar {} sn sonra kapanacak. | Alles ist fertig. Der Rechner fährt in {} Sek. herunter. | Todo ha terminado. El ordenador se apagará en {} s.
+The computer refused: {} | Bilgisayar izin vermedi: {} | Der Rechner hat abgelehnt: {} | El ordenador no lo permitió: {}
 Search | Ara | Suchen | Buscar
 Pause all | Tümünü duraklat | Alle pausieren | Pausar todo
 Resume all | Tümünü sürdür | Alle fortsetzen | Reanudar todo

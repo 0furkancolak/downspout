@@ -79,6 +79,9 @@ pub struct Download {
     #[serde(default)]
     pub parts: Vec<Part>,
     pub state: State,
+    /// Seconds since 1970: a queued one waits until then.
+    #[serde(default)]
+    pub begins: Option<i64>,
     /// None follows the settings.
     #[serde(default)]
     pub connections: Option<usize>,
@@ -101,6 +104,11 @@ impl Download {
     /// Where the file is or will be. None before the download began.
     pub fn file(&self) -> Option<PathBuf> {
         self.folder.as_ref().map(|folder| folder.join(&self.name))
+    }
+
+    /// When it begins, for one that waits for that.
+    pub fn waits_until(&self) -> Option<i64> {
+        self.begins.filter(|begins| self.state == State::Queued && *begins > now())
     }
 
     fn partial_file(&self) -> Option<PathBuf> {
@@ -126,7 +134,10 @@ pub struct Wish {
     pub folder: Option<PathBuf>,
     pub connections: Option<usize>,
     pub sha256: Option<String>,
+    /// Only enters the list. Somebody starts it later.
     pub waits: bool,
+    /// Seconds since 1970.
+    pub begins: Option<i64>,
     pub cookie: Option<String>,
     pub user_agent: Option<String>,
 }
@@ -374,6 +385,7 @@ impl Engine {
                 entry.secrets = secrets;
                 if entry.download.state != State::Checking && entry.running.is_none() && !wish.waits {
                     entry.download.state = State::Queued;
+                    entry.download.begins = wish.begins;
                     entry.download.error = None;
                 }
                 return entry.download.id;
@@ -393,6 +405,7 @@ impl Engine {
                 validator: None,
                 parts: Vec::new(),
                 state: if wish.waits { State::Paused } else { State::Queued },
+                begins: wish.begins,
                 connections: wish.connections,
                 sha256,
                 added: now(),
@@ -412,18 +425,36 @@ impl Engine {
                     && matches!(entry.download.state, State::Queued | State::Downloading)
                 {
                     entry.stop(State::Paused);
+                    entry.download.begins = None;
                 }
             }
         });
     }
 
+    /// Also begins one now that waits for its time.
     pub fn resume(&self, ids: &[u64]) {
         self.change(|list| {
             for id in ids {
                 if let Some(entry) = list.entry(*id)
-                    && matches!(entry.download.state, State::Paused | State::Failed)
+                    && matches!(entry.download.state, State::Paused | State::Failed | State::Queued)
                 {
                     entry.download.state = State::Queued;
+                    entry.download.begins = None;
+                    entry.download.error = None;
+                }
+            }
+        });
+    }
+
+    /// Holds downloads back until then. One that runs stops and goes on at that time.
+    pub fn begin_at(&self, ids: &[u64], begins: i64) {
+        self.change(|list| {
+            for id in ids {
+                if let Some(entry) = list.entry(*id)
+                    && !matches!(entry.download.state, State::Checking | State::Finished)
+                {
+                    entry.stop(State::Queued);
+                    entry.download.begins = Some(begins);
                     entry.download.error = None;
                 }
             }
@@ -545,10 +576,12 @@ impl Engine {
             if running >= limit {
                 break;
             }
-            if entry.download.state != State::Queued || entry.running.is_some() {
+            let is_held = entry.running.is_some() || entry.download.waits_until().is_some();
+            if entry.download.state != State::Queued || is_held {
                 continue;
             }
             running += 1;
+            entry.download.begins = None;
             entry.download.state = State::Downloading;
             entry.speeds.clear();
             let (cancel, live) = (CancellationToken::new(), Arc::new(Live::default()));
@@ -926,6 +959,19 @@ fn minute_of_day() -> u16 {
     (i32::from(time.hour()) * 60 + i32::from(time.minute())) as u16
 }
 
+/// When the clock shows this minute of the day the next time, in seconds since 1970.
+pub fn next_time(minute: u16) -> i64 {
+    next_time_after(&jiff::Zoned::now(), minute)
+}
+
+fn next_time_after(now: &jiff::Zoned, minute: u16) -> i64 {
+    let time = jiff::civil::time((minute / 60 % 24) as i8, (minute % 60) as i8, 0, 0);
+    let on = |date: jiff::civil::Date| date.to_datetime(time).to_zoned(now.time_zone().clone());
+    let today = on(now.date()).ok().filter(|moment| moment > now);
+    let next = today.or_else(|| on(now.date().tomorrow().ok()?).ok());
+    next.map_or(now.timestamp().as_second(), |moment| moment.timestamp().as_second())
+}
+
 /// From 23:00 until 07:00 goes over midnight.
 fn is_within((from, until): (u16, u16), minute: u16) -> bool {
     if from <= until { (from..until).contains(&minute) } else { minute >= from || minute < until }
@@ -975,6 +1021,15 @@ mod tests {
         assert!(is_within(night, 23 * 60) && is_within(night, 0) && is_within(night, 419));
         assert!(!is_within(night, 420) && !is_within(night, 12 * 60));
         assert!(is_within((60, 120), 60) && !is_within((60, 120), 120));
+    }
+
+    #[test]
+    fn a_time_that_is_over_today_is_meant_for_tomorrow() {
+        let now: jiff::Zoned = "2026-03-01T22:30[Europe/Istanbul]".parse().unwrap();
+        let at = |minute| next_time_after(&now, minute) - now.timestamp().as_second();
+        assert_eq!(at(23 * 60), 30 * 60);
+        assert_eq!(at(2 * 60), 210 * 60);
+        assert_eq!(at(22 * 60 + 30), 24 * 60 * 60);
     }
 
     #[test]

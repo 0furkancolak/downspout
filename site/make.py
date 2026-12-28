@@ -20,7 +20,7 @@ TEXTS = {
         "points": [
             ("Tarayıcının indirmeleri burada", "Eklentiyle Chrome, Edge, Brave, Vivaldi ve Firefox indirmeleri Downspout'a gelir. Chromium tabanlı tarayıcılarda indirilenler sayfası da Downspout'u açar."),
             ("Kaldığı yerden devam", "Bağlantı kopsa ya da bilgisayar kapansa da inen kısım durur. Sunucudaki dosya değiştiyse baştan başlar."),
-            ("Sıra, sınır, saat", "Aynı anda kaç dosya ineceğini, en yüksek hızı ve hangi saatlerde indirileceğini siz seçersiniz."),
+            ("Gece indir, bitince kapat", "İndirmenin başlayacağı saati siz seçersiniz. Hepsi bitince Downspout bilgisayarı uyutabilir ya da kapatabilir."),
             ("Hesap ve izleme yok", "Yalnızca indirdiğiniz sunucularla konuşur. Oturum çerezleri bellekte kalır, dosyaya yazılmaz."),
         ],
     },
@@ -38,7 +38,7 @@ TEXTS = {
         "points": [
             ("Your browser's downloads, here", "With the extension, downloads of Chrome, Edge, Brave, Vivaldi and Firefox go to Downspout. In Chromium browsers the downloads page opens it too."),
             ("Goes on where it stopped", "What is loaded stays when the line breaks or the computer turns off. If the file on the server changed, it starts again."),
-            ("Queue, limit, hours", "You choose how many files load at once, how fast, and at which hours."),
+            ("Download at night, then shut down", "You choose the time a download begins. When everything is finished, Downspout can put the computer to sleep or shut it down."),
             ("No account, no tracking", "It only talks to the servers you download from. Session cookies stay in memory and are never written down."),
         ],
     },

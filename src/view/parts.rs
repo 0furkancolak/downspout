@@ -3,9 +3,10 @@
 use gpui_kit::{
     assets::IconName,
     component::{
-        ActiveTheme as _, StyledExt as _,
+        ActiveTheme as _, Sizable as _, StyledExt as _,
         button::{Button, ButtonVariants as _},
         dialog::{DialogAction, DialogFooter},
+        menu::{DropdownMenu as _, PopupMenuItem},
         v_flex,
     },
     *,
@@ -42,6 +43,30 @@ pub fn dialog_button(id: &'static str, label: &'static str) -> DialogFooter {
     DialogFooter::new().child(div().flex_none().child(DialogAction::new().child(button)))
 }
 
+/// A button that shows what is chosen and opens the choices.
+pub fn choice_menu<T, Choose>(
+    id: &'static str,
+    choices: Vec<(T, String)>,
+    chosen: T,
+    choose: Choose,
+) -> impl IntoElement + use<T, Choose>
+where
+    T: Copy + PartialEq + 'static,
+    Choose: Fn(T, &mut Window, &mut App) + Clone + 'static,
+{
+    let label = choices.iter().find(|(value, _)| *value == chosen).map(|(_, label)| label.clone());
+    // A value written into the file by hand is not among the choices.
+    let label = label.unwrap_or_else(|| t("Custom").into());
+    Button::new(id).outline().small().label(label).dropdown_caret(true).dropdown_menu(move |menu, _, _| {
+        let menu = menu.max_h(px(300.)).scrollable(true);
+        choices.iter().fold(menu, |menu, (value, label)| {
+            let (value, choose) = (*value, choose.clone());
+            let item = PopupMenuItem::new(label.clone()).checked(value == chosen);
+            menu.item(item.on_click(move |_, window, cx| choose(value, window, cx)))
+        })
+    })
+}
+
 pub fn category_icon(category: Category) -> IconName {
     match category {
         Category::Video => IconName::Film,
@@ -57,6 +82,9 @@ pub fn category_icon(category: Category) -> IconName {
 /// What a row says about its state, in as few words as possible.
 pub fn state_text(shown: &Shown, is_outside_hours: bool) -> String {
     match shown.download.state {
+        State::Queued if let Some(begins) = shown.download.waits_until() => {
+            tf("Starts at {}", &[&format::clock(begins)])
+        }
         State::Queued if is_outside_hours => t("Waits for its hours").into(),
         State::Queued => t("Waiting").into(),
         State::Downloading => match shown.progress() {

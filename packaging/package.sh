@@ -17,10 +17,12 @@ esac
 folder="dist/downspout-$version-$target"
 
 sign() {
+    # Without this right the app may not ask the Mac to shut down.
+    local rights=packaging/entitlements.plist
     if [ -n "${SIGN_IDENTITY:-}" ]; then
-        codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$1"
+        codesign --force --options runtime --entitlements "$rights" --timestamp --sign "$SIGN_IDENTITY" "$1"
     else
-        codesign --force --options runtime --sign - "$1"
+        codesign --force --options runtime --entitlements "$rights" --sign - "$1"
     fi
     codesign --verify --strict --verbose=2 "$1"
 }

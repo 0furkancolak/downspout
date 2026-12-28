@@ -129,6 +129,64 @@ pub fn mark_as_downloaded(file: &Path) {
     }
 }
 
+/// What happens to the computer when every download is there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Power {
+    Sleep,
+    ShutDown,
+}
+
+impl Power {
+    /// Asks the system. Programs with unsaved work can still hold a shutdown back, as when a person asks for it.
+    pub fn run(self) -> anyhow::Result<()> {
+        #[cfg(target_os = "linux")]
+        return ask("systemctl", &[if self == Self::Sleep { "suspend" } else { "poweroff" }]);
+        #[cfg(target_os = "macos")]
+        return match self {
+            Self::Sleep => ask("/usr/bin/pmset", &["sleepnow"]),
+            Self::ShutDown => tell_system_events("shut down"),
+        };
+        #[cfg(windows)]
+        match self {
+            Self::Sleep => {
+                // SAFETY: it takes flags only.
+                let sleeps =
+                    unsafe { windows_sys::Win32::System::Power::SetSuspendState(false, false, false) };
+                anyhow::ensure!(sleeps, "The computer refused: {}", io::Error::last_os_error());
+                Ok(())
+            }
+            Self::ShutDown => ask("shutdown.exe", &["/s", "/t", "0"]),
+        }
+    }
+
+    /// macOS asks the person once whether Downspout may do this. That has to happen while somebody is there, not in the
+    /// night when the downloads are finished.
+    pub fn prepare(self) -> anyhow::Result<()> {
+        #[cfg(target_os = "macos")]
+        if self == Self::ShutDown {
+            return tell_system_events("get name");
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn tell_system_events(what: &str) -> anyhow::Result<()> {
+    ask("/usr/bin/osascript", &["-e", &format!("tell application \"System Events\" to {what}")])
+}
+
+fn ask(program: &str, arguments: &[&str]) -> anyhow::Result<()> {
+    let mut command = std::process::Command::new(program);
+    command.args(arguments);
+    // Otherwise a black window flashes up.
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000);
+    let answer = command.output().map_err(|error| anyhow::anyhow!("The computer refused: {error}"))?;
+    let reason = String::from_utf8_lossy(&answer.stderr);
+    anyhow::ensure!(answer.status.success(), "The computer refused: {}", reason.trim());
+    Ok(())
+}
+
 /// While this lives, the computer does not fall asleep by itself, and a Mac does not slow the app down when its
 /// window is covered.
 // shortcut: nothing on Linux, ask the login manager over D-Bus when someone misses it.

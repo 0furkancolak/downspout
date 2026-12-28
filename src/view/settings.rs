@@ -6,7 +6,6 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         h_flex,
         kbd::Kbd,
-        menu::{DropdownMenu as _, PopupMenuItem},
         notification::Notification,
         scroll::ScrollableElement as _,
         switch::Switch,
@@ -16,7 +15,11 @@ use gpui_kit::{
     *,
 };
 
-use super::menus::{LIST_CONTEXT, SHORTCUTS};
+use super::{
+    ending,
+    menus::{LIST_CONTEXT, SHORTCUTS},
+    parts,
+};
 use crate::{
     browser,
     engine::Engine,
@@ -216,6 +219,14 @@ impl Render for SettingsView {
                     .when(settings.keeps_hours, |page| {
                         page.child(row("From", from, cx)).child(row("Until", until, cx))
                     })
+                    .child(row("When everything is finished", ending::menu(cx), cx))
+                    .child(
+                        div()
+                            .py_2()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(t("This counts once and is not kept. You have a minute to stop it.")),
+                    )
             }
             Page::Browsers => page.child(self.render_browsers(cx)),
             Page::Shortcuts => page.child(shortcuts(window)),
@@ -274,19 +285,9 @@ fn choice_menu<T: Copy + PartialEq + 'static>(
     choices: Vec<(T, String)>,
     chosen: T,
     choose: fn(&mut Settings, T),
-) -> impl IntoElement {
-    let label = choices.iter().find(|(value, _)| *value == chosen).map(|(_, label)| label.clone());
-    // A value written into the file by hand is not among the choices.
-    let label = label.unwrap_or_else(|| t("Custom").into());
-    Button::new(id).outline().small().label(label).dropdown_caret(true).dropdown_menu(move |menu, _, _| {
-        let menu = menu.max_h(px(300.)).scrollable(true);
-        choices.iter().fold(menu, |menu, (value, label)| {
-            let value = *value;
-            let item = PopupMenuItem::new(label.clone()).checked(value == chosen);
-            menu.item(item.on_click(move |_, window, cx| {
-                change(|settings| choose(settings, value), window, cx);
-            }))
-        })
+) -> impl IntoElement + use<T> {
+    parts::choice_menu(id, choices, chosen, move |value, window, cx| {
+        change(|settings| choose(settings, value), window, cx);
     })
 }
 

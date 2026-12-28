@@ -28,6 +28,11 @@ pub fn duration(seconds: u64) -> String {
     }
 }
 
+pub fn clock(seconds: i64) -> String {
+    let moment = jiff::Timestamp::from_second(seconds).unwrap_or_default();
+    moment.to_zoned(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string()
+}
+
 /// The time for today, otherwise the day.
 pub fn moment(seconds: i64) -> String {
     let Ok(moment) = jiff::Timestamp::from_second(seconds) else { return String::new() };

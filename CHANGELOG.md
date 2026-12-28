@@ -7,5 +7,6 @@ The first version.
 - Downloads over up to 32 connections, as many as make it faster, with pause, resume and a new start after a crash
 - Queue, speed limit, hours, folders by kind, SHA-256
 - An extension that hands the downloads of Chromium browsers and Firefox to the app
+- A start time for each download, and quitting, sleep or shutdown when everything is finished
 - English, Turkish, German and Spanish
 - Packages for macOS, Windows and Linux

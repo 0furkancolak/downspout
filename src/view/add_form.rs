@@ -6,7 +6,6 @@ use gpui_kit::{
     component::{
         ActiveTheme as _, Sizable as _, WindowExt as _,
         button::Button,
-        checkbox::Checkbox,
         form::{field, v_form},
         h_flex,
         input::{Input, InputEvent, InputState, Textarea, TextareaState},
@@ -16,12 +15,22 @@ use gpui_kit::{
     *,
 };
 
-use super::{parts::dialog_button, workspace::Workspace};
+use super::{
+    parts::{choice_menu, dialog_button},
+    workspace::Workspace,
+};
 use crate::{
-    engine::{Engine, Wish, addresses, name},
+    engine::{Engine, Wish, addresses, name, next_time},
     language::{say, t, tf},
     settings::Settings,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Now,
+    AtTime,
+    ByHand,
+}
 
 pub struct AddForm {
     addresses: Entity<TextareaState>,
@@ -30,7 +39,9 @@ pub struct AddForm {
     sha256: Entity<InputState>,
     /// None follows the settings.
     folder: Option<PathBuf>,
-    starts_now: bool,
+    start: Start,
+    /// Minutes since midnight.
+    minute: u16,
     error: Option<SharedString>,
     _typed: Subscription,
 }
@@ -88,7 +99,9 @@ impl AddForm {
             sha256: cx
                 .new(|cx| InputState::new(window, cx).placeholder(t("Checked at the end, if you have one"))),
             folder: None,
-            starts_now: true,
+            start: Start::Now,
+            // When lines are empty and power is cheap.
+            minute: 2 * 60,
             error: None,
             _typed: changed,
         }
@@ -111,7 +124,8 @@ impl AddForm {
                 name: name.clone(),
                 sha256: sha256.clone(),
                 folder: self.folder.clone(),
-                waits: !self.starts_now,
+                waits: self.start == Start::ByHand,
+                begins: (self.start == Start::AtTime).then(|| next_time(self.minute)),
                 ..Wish::default()
             };
             match engine.add(wish) {
@@ -137,6 +151,29 @@ impl AddForm {
             }
         })
         .detach();
+    }
+}
+
+/// What a menu of the form does with the choice.
+fn set<T: 'static>(
+    cx: &Context<AddForm>,
+    set: fn(&mut AddForm, T),
+) -> impl Fn(T, &mut Window, &mut App) + Clone + use<T> {
+    let form = cx.weak_entity();
+    move |value, _, cx| {
+        _ = form.update(cx, |form, cx| {
+            set(form, value);
+            cx.notify();
+        });
+    }
+}
+
+impl AddForm {
+    fn render_start(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let choices =
+            [(Start::Now, t("Now")), (Start::AtTime, t("At a time")), (Start::ByHand, t("By hand"))];
+        let choices = choices.map(|(start, label)| (start, label.to_owned())).to_vec();
+        choice_menu("start", choices, self.start, set(cx, |form, start| form.start = start))
     }
 }
 
@@ -180,16 +217,33 @@ impl Render for AddForm {
                         .child(Input::new(&self.sha256).id("sha256").aria_label("SHA-256")),
                 )
             });
-        let start = Checkbox::new("starts-now").label(t("Start now")).checked(self.starts_now).on_change(
-            cx.listener(|form, checked: &bool, _, cx| {
-                form.starts_now = *checked;
-                cx.notify();
-            }),
-        );
+        let start = h_flex().gap_2().child(self.render_start(cx)).when(self.start == Start::AtTime, |this| {
+            let hours = (0..24).map(|hour| (hour, format!("{hour:02}"))).collect();
+            let minutes = (0..60).step_by(5).map(|minute| (minute, format!("{minute:02}"))).collect();
+            let (hour, minute) = (self.minute / 60, self.minute % 60);
+            this.child(choice_menu(
+                "hour",
+                hours,
+                hour,
+                set(cx, |form, hour| {
+                    form.minute = hour * 60 + form.minute % 60;
+                }),
+            ))
+            .child(":")
+            .child(choice_menu(
+                "minute",
+                minutes,
+                minute,
+                set(cx, |form, minute| {
+                    form.minute = form.minute / 60 * 60 + minute;
+                }),
+            ))
+        });
+        let form = form.child(field().label(t("Start")).child(start));
         let error = self.error.clone();
         let error = error.map(|error| {
             div().id("add-error").test_support().text_sm().text_color(cx.theme().danger).child(error)
         });
-        v_flex().gap_4().child(form).child(start).children(error)
+        v_flex().gap_4().child(form).children(error)
     }
 }

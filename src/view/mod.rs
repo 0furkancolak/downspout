@@ -2,6 +2,7 @@
 
 mod add_form;
 mod details;
+mod ending;
 mod frame;
 mod list;
 pub mod menus;
@@ -15,5 +16,6 @@ mod workspace;
 pub use workspace::Workspace;
 
 pub fn init(cx: &mut gpui_kit::App) {
+    cx.set_global(ending::Ending::default());
     menus::init(cx);
 }

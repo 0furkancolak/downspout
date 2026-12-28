@@ -18,6 +18,7 @@ use gpui_kit::{
 
 use super::{
     add_form, details,
+    ending::{self, Ending},
     frame::frame,
     list,
     menus::{AddDownload, FindDownload, PauseAll, Quit, ResumeAll, ToggleSidebar},
@@ -55,8 +56,11 @@ pub struct Workspace {
     scroll: UniformListScrollHandle,
     hides_sidebar: bool,
     is_outside_hours: bool,
-    /// While something downloads.
+    /// While something downloads or waits for its time.
     awake: Option<StaysAwake>,
+    /// The seconds until what is chosen for the end happens, once everything is finished.
+    ends_in: Option<u32>,
+    countdown: Task<()>,
     _searched: Subscription,
     _tasks: [Task<()>; 2],
 }
@@ -128,6 +132,8 @@ impl Workspace {
             scroll: UniformListScrollHandle::new(),
             hides_sidebar: false,
             awake: None,
+            ends_in: None,
+            countdown: Task::ready(()),
             _searched: searched,
             _tasks: [redraw, letters],
         };
@@ -177,18 +183,21 @@ impl Workspace {
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let before = std::mem::replace(&mut self.items, self.engine.shown());
         self.is_outside_hours = self.engine.is_outside_hours();
-        let is_running = self.items.iter().any(|shown| shown.download.state == State::Downloading);
-        match (is_running, &self.awake) {
+        // Also while they wait for the night: a computer that sleeps would miss it.
+        let is_going = self.is_going();
+        match (is_going, &self.awake) {
             (true, None) => self.awake = Some(StaysAwake::new()),
             (false, Some(_)) => self.awake = None,
             _ => {}
         }
+        let mut has_ended = false;
         for shown in &self.items {
             let download = &shown.download;
             let old = before.iter().find(|old| old.download.id == download.id);
             if old.is_none_or(|old| old.download.state == download.state) {
                 continue;
             }
+            has_ended |= matches!(download.state, State::Finished | State::Failed);
             let note = match download.state {
                 State::Finished => Notification::success(tf("{} is finished", &[&download.name])),
                 State::Failed => Notification::error(tf("{} failed", &[&download.name])),
@@ -197,7 +206,93 @@ impl Workspace {
             // Whoever looks at the window sees it there. Everybody else hears it from the system.
             window.push_notification(if window.is_window_active() { note } else { note.system() }, cx);
         }
+        // Not when the last one was paused or removed: then somebody is there.
+        if is_going {
+            self.stop_countdown(cx);
+        } else if has_ended && *cx.global::<Ending>() != Ending::Nothing {
+            self.start_countdown(window, cx);
+        }
         self.narrow(cx);
+    }
+
+    fn is_going(&self) -> bool {
+        let is_going = |state| matches!(state, State::Queued | State::Downloading | State::Checking);
+        self.items.iter().any(|shown| is_going(shown.download.state))
+    }
+
+    // The end of everything
+
+    pub(super) fn start_countdown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ends_in = Some(ending::SECONDS);
+        window.activate_window();
+        cx.activate(true);
+        self.countdown = cx.spawn_in(window, async move |workspace, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+                let goes_on = workspace.update_in(cx, |workspace, window, cx| {
+                    let left = workspace.ends_in.unwrap_or_default().saturating_sub(1);
+                    workspace.ends_in = Some(left);
+                    cx.notify();
+                    if left == 0 {
+                        workspace.end(window, cx);
+                    }
+                    left > 0
+                });
+                if !goes_on.unwrap_or(false) {
+                    return;
+                }
+            }
+        });
+    }
+
+    fn stop_countdown(&mut self, cx: &mut Context<Self>) {
+        if self.ends_in.take().is_some() {
+            self.countdown = Task::ready(());
+            cx.notify();
+        }
+    }
+
+    fn end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.ends_in = None;
+        // Once only: after a night of sleep the next download must not end the same way.
+        let chosen = std::mem::take(cx.global_mut::<Ending>());
+        let power = match chosen {
+            Ending::Nothing => return,
+            Ending::Quit => return self.quit(cx),
+            Ending::Power(power) => power,
+        };
+        let asked = runtime::spawn_blocking(cx, move || power.run());
+        cx.spawn_in(window, async move |workspace, cx| {
+            if let Err(error) = asked.await {
+                _ = workspace.update_in(cx, |_, window, cx| {
+                    window.push_notification(Notification::error(say(&format!("{error:#}"))), cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    fn render_countdown(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let left = self.ends_in?;
+        let cancel = Button::new("cancel-ending").primary().small().label(t("Cancel")).on_click(cx.listener(
+            |workspace, _, _, cx| {
+                cx.set_global(Ending::Nothing);
+                workspace.stop_countdown(cx);
+            },
+        ));
+        let bar = h_flex()
+            .id("countdown")
+            .test_support()
+            .flex_shrink_0()
+            .px_3()
+            .py_2()
+            .gap_3()
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .text_sm()
+            .child(div().flex_1().min_w_0().child(tf(cx.global::<Ending>().warning(), &[&left])))
+            .child(cancel);
+        Some(bar)
     }
 
     fn narrow(&mut self, cx: &mut Context<Self>) {
@@ -345,9 +440,20 @@ impl Workspace {
         }
     }
 
+    pub(super) fn begin_at(&mut self, minute: u16, _: &mut Context<Self>) {
+        let selected: Vec<u64> = self.selected.iter().copied().collect();
+        self.engine.begin_at(&selected, crate::engine::next_time(minute));
+    }
+
+    pub(super) fn begin_now(&mut self, _: &mut Context<Self>) {
+        let selected: Vec<u64> = self.selected.iter().copied().collect();
+        self.engine.resume(&selected);
+    }
+
     pub(super) fn next_step(&mut self, id: u64, cx: &mut Context<Self>) {
         let Some(shown) = self.items.iter().find(|shown| shown.download.id == id) else { return };
         match shown.download.state {
+            State::Queued if shown.download.waits_until().is_some() => self.engine.resume(&[id]),
             State::Queued | State::Downloading | State::Checking => self.engine.pause(&[id]),
             State::Paused | State::Failed => self.engine.resume(&[id]),
             State::Finished => reveal(shown, cx),
@@ -585,7 +691,8 @@ impl Render for Workspace {
                 .child(say(&problem))
         });
         let list = list::render(self, window, cx);
-        let page = v_flex().size_full().children(problem).child(list).children(details);
+        let countdown = self.render_countdown(cx);
+        let page = v_flex().size_full().children(problem).children(countdown).child(list).children(details);
         let theme = cx.theme();
         div().size_full().bg(theme.background).text_color(theme.foreground).child(frame(
             sidebar,

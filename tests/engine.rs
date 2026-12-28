@@ -375,6 +375,29 @@ async fn only_as_many_run_as_the_rules_allow_and_hours_hold_them_back() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_download_begins_at_its_time_also_after_a_new_start() {
+    let (_, url) = Server::default().start(MB).await;
+    let mut trial = Trial::new("time");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    let begins = now + 3;
+    trial.engine.add(Wish { begins: Some(begins), ..wish(&url) }).unwrap();
+    assert_eq!(trial.only().download.state, State::Queued);
+    trial.engine.close().await;
+    trial.engine = start(&trial.folder);
+    assert_eq!(trial.only().download.waits_until(), Some(begins));
+    let ended = trial.ended().await;
+    assert_eq!(ended.download.state, State::Finished);
+    assert!(ended.download.finished.unwrap() >= begins);
+
+    // Whoever does not want to wait begins it now.
+    let id = trial.engine.add(Wish { begins: Some(now + 3600), ..wish(&format!("{url}?2")) }).unwrap();
+    trial.engine.resume(&[id]);
+    trial
+        .wait("both", |_| trial.engine.shown().iter().all(|one| one.download.state == State::Finished))
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_login_is_sent_and_never_written_down() {
     // "me:pass"
     let server = Server { needs: Some("authorization: basic bwu6cgfzcw=="), ..Server::default() };

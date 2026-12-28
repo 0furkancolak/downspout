@@ -12,14 +12,14 @@ use gpui_kit::{
 };
 
 use super::{
-    frame::window_buttons_space, menus::OpenSettings, parts::category_icon, settings::open_settings,
-    workspace::Workspace,
+    ending::Ending, frame::window_buttons_space, menus::OpenSettings, parts::category_icon,
+    settings::open_settings, workspace::Workspace,
 };
 use crate::{
     assets::MARK,
     engine::{Shown, State, name::Category},
     format,
-    language::t,
+    language::{t, tf},
     theme,
 };
 
@@ -85,9 +85,11 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         .child(div().font_medium().child("Downspout"));
     let speed: u64 = workspace.items().iter().map(|shown| shown.speed).sum();
     let is_running = workspace.items().iter().any(|shown| shown.download.state == State::Downloading);
+    let begins = workspace.items().iter().filter_map(|shown| shown.download.waits_until()).min();
     let state = match (workspace.engine().problem(), is_running) {
         (Some(_), _) => t("The list has a problem").to_owned(),
         (None, true) => format::speed(speed),
+        (None, false) if let Some(begins) = begins => tf("Starts at {}", &[&format::clock(begins)]),
         (None, false) if workspace.waits_for_hours() => t("Waits for its hours").to_owned(),
         (None, false) => t("Idle").to_owned(),
     };
@@ -98,6 +100,17 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         .icon(IconName::Settings)
         .tooltip_with_action(t("Settings"), &OpenSettings, None)
         .on_click(|_, window, cx| open_settings(window, cx));
+    // In sight until it happens, because it is a surprise for whoever forgot it.
+    let ending = *cx.global::<Ending>();
+    let ending = (ending != Ending::Nothing).then(|| {
+        div()
+            .flex_shrink_0()
+            .px_2()
+            .pb_1()
+            .text_xs()
+            .text_color(muted)
+            .child(tf("Then: {}", &[&t(ending.label())]))
+    });
     let foot = h_flex()
         .flex_shrink_0()
         .h_10()
@@ -123,6 +136,7 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
                 .when(!kinds.is_empty(), |this| this.child(heading(t("Kinds"))))
                 .children(kinds),
         )
+        .children(ending)
         .child(foot)
         .into_any_element()
 }
