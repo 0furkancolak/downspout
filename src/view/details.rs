@@ -122,7 +122,9 @@ pub fn render(shown: &Shown, workspace: &Workspace, cx: &mut Context<Workspace>)
                 )
                 .child(more),
         )
-        .child(parts_map(shown.stretches.clone(), size, download.state, cx).h(px(14.)).w_full())
+        .child(
+            parts_map(shown.stretches.clone(), size, download.state, cx).h(px(14.)).w_full().flex_shrink_0(),
+        )
         .child(h_flex().items_start().gap_6().child(facts).children(chart))
         .children(numbers)
 }

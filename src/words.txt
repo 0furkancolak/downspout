@@ -237,3 +237,4 @@ No video could be loaded from this page: {} | Bu sayfadan video alınamadı: {} 
 The video could not be loaded: {} | Video indirilemedi: {} | Das Video ließ sich nicht laden: {} | No se pudo descargar el vídeo: {}
 The installation did not work: {} | Kurulum başarısız oldu: {} | Die Installation hat nicht geklappt: {} | La instalación no funcionó: {}
 This computer has nothing that could install it | Bu bilgisayarda onu kurabilecek bir araç yok | Auf diesem Rechner gibt es nichts, was es installieren könnte | Este ordenador no tiene nada con que instalarlo
+1 video from {} | {} sitesinden 1 video | 1 Video von {} | 1 vídeo de {}

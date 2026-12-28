@@ -196,7 +196,11 @@ impl Render for AddForm {
             [] => t("One address in a line. [01-12] stands for all numbers from 01 to 12.").to_owned(),
             [one] => {
                 let url = crate::engine::parse_address(one).ok();
-                url.map(|url| tf("1 file: {}", &[&name::from_url(&url)])).unwrap_or_default()
+                url.map(|url| match video::is_video_page(&url) {
+                    true => tf("1 video from {}", &[&url.host_str().unwrap_or_default()]),
+                    false => tf("1 file: {}", &[&name::from_url(&url)]),
+                })
+                .unwrap_or_default()
             }
             several => tf("{} files", &[&several.len()]),
         };
@@ -222,7 +226,10 @@ impl Render for AddForm {
                 this.child(
                     field().label(t("Name")).child(Input::new(&self.name).id("name").aria_label(t("Name"))),
                 )
-                .child(
+            })
+            // Nobody has one for a video that is put together here.
+            .when(is_one && !self.found.iter().any(|address| is_video(address)), |this| {
+                this.child(
                     field()
                         .label("SHA-256")
                         .child(Input::new(&self.sha256).id("sha256").aria_label("SHA-256")),
