@@ -2,7 +2,8 @@
 //! are printed, and the limits are loose, because a busy computer must not make the test fail.
 //!
 //! `cargo test --release --test speed -- --nocapture --test-threads=1` shows the table.
-//! `DOWNSPOUT_SPEED_URL=https://… cargo test --release --test speed -- --ignored --nocapture` measures a real server.
+//! `DOWNSPOUT_SPEED_URL=https://… cargo test --release --test speed -- --ignored --nocapture` measures a real server,
+//! and `DOWNSPOUT_SPEED_CONNECTIONS="1 automatic"` chooses what it compares.
 
 use std::{
     path::PathBuf,
@@ -182,7 +183,8 @@ async fn automatic_connections_grow_while_that_helps() {
 #[ignore = "needs the internet and DOWNSPOUT_SPEED_URL"]
 async fn a_real_server() {
     let url = std::env::var("DOWNSPOUT_SPEED_URL").expect("DOWNSPOUT_SPEED_URL is not set");
-    for connections in [Some(1), Some(8), Some(16), Some(32), None] {
+    let wanted = std::env::var("DOWNSPOUT_SPEED_CONNECTIONS").unwrap_or("1 8 16 32 automatic".into());
+    for connections in wanted.split_whitespace().map(|count| count.parse().ok()) {
         let measured = download("real", &url, connections, Duration::from_secs(300)).await;
         measured.print(&connections.map_or("Automatic".into(), |count| format!("{count} connections")));
     }

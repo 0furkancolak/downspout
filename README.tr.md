@@ -14,18 +14,30 @@ macOS, Windows ve Linux için ücretsiz indirme yöneticisi. Dosyayı birden faz
 
 ## Neler yapar
 
-- **Dosyayı parça parça indirir.** Bir dosyayı en çok 16 bağlantı paylaşır. İşi biten bağlantı, kalan en uzun parçanın yarısını üstlenir.
+- **Dosyayı parça parça indirir.** Downspout 8 bağlantıyla başlar, indirme hızlandıkça 32'ye kadar bağlantı ekler. İşi biten bağlantı, kalan en uzun parçanın yarısını üstlenir.
 - **Duraklatma, kopan bağlantı ve yeniden başlatmadan sonra devam eder.** Sunucudaki dosya bu arada değiştiyse baştan başlar, ikisini asla karıştırmaz.
 - **Tarayıcının indirmelerinin yerini alır.** Chrome, Edge, Brave, Vivaldi, Chromium ve Firefox'taki her indirme, giriş isteyen sitelerdekiler de dahil, Downspout'a gelebilir. Chromium tabanlı tarayıcılarda indirilenler sayfası Downspout'u açar.
 - **Düzeni korur.** Sıra, bütün indirmeler için ortak hız sınırı, indirme saatleri ve türe göre klasörler vardır.
 - **Dosyayı denetler.** SHA-256 değerini verirseniz yalnızca doğru dosya adını alır.
+- **Dilinizi konuşur.** Türkçe, İngilizce, Almanca ve İspanyolca. Sistemin dilini izler, ayarlardan değiştirilebilir.
 - **Toplu ekler.** İçinde adres geçen herhangi bir metni yapıştırın. `part[01-12].rar` on iki dosya demektir.
 
 Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla konuşur.
 
 ## Ne kadar hızlı
 
-`tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar ölçüldü:
+releases.ubuntu.com adresinden 4,08 GB'lık bir dosya, veri merkezi hattında, art arda ikişer ölçüm:
+
+| Program | Hız |
+| --- | --- |
+| Downspout, otomatik | 384 ve 406 MB/s |
+| Downspout, 8 bağlantı | 268 ve 280 MB/s |
+| aria2, 16 bağlantı | 297 ve 410 MB/s |
+| curl, 1 bağlantı, ilk 25 saniye | 20 ve 51 MB/s |
+
+Yani tek bağlantıdan kat kat hızlıdır, çok bağlantı kullanan başka iyi bir programla ise başa baştır. Internet Download Manager ile ölçüm yapılmadı.
+
+Daha küçük dosyalar, `tests/speed.rs` ile, başlangıçtan bitmiş dosyaya kadar:
 
 | Sunucu | 1 bağlantı | 8 bağlantı |
 | --- | --- | --- |
@@ -33,7 +45,7 @@ Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla ko
 | cloud-images.ubuntu.com, 245 MB | 20,2 MB/s | 64,1 MB/s |
 | nodejs.org, 32 MB | 66,9 MB/s | 39,6 MB/s |
 
-Çok bağlantı, sunucu her bağlantıyı sınırladığında ya da uzakta olduğunda işe yarar. Hattınızı olduğundan hızlı yapamaz. Son satır diğer yüzünü gösterir: hızlı bir sunucudaki küçük dosyada kazanç yoktur. Gerçek sunucu değerleri tek makinede birer ölçümdür, sizinki farklı çıkacaktır.
+Çok bağlantı, sunucu her bağlantıyı sınırladığında ya da uzakta olduğunda işe yarar. Hattınızı olduğundan hızlı yapamaz. Son satır diğer yüzünü gösterir: hızlı bir sunucudaki küçük dosyada kazanç yoktur. Son iki satır birer ölçümdür, hepsi tek makinede yapıldı, sizinki farklı çıkacaktır.
 
 ```bash
 cargo test --release --test speed -- --nocapture --test-threads=1
@@ -41,9 +53,11 @@ cargo test --release --test speed -- --nocapture --test-threads=1
 
 ## Tarayıcıyı bağlama
 
-1. Downspout'ta **Settings, Browsers** sayfasını açıp **Connect browsers** düğmesine basın.
-2. **Show the extension** düğmesine basın. Tarayıcıda `chrome://extensions` sayfasını açın, geliştirici modunu açın, **Paketlenmemiş öğe yükle** ile o klasörü seçin. Firefox eklentiyi `about:debugging` sayfasından, kapanana kadar yükler.
-3. Her zamanki gibi indirin. Eklentinin düğmesi bunu açıp kapatır.
+1. Downspout'ta **Ayarlar, Tarayıcılar** sayfasını açıp **Tarayıcılarımı bağla** düğmesine basın. Eklentinin klasörü açılır, eklentiler sayfasının adresi kopyalanır.
+2. Kopyalanan `chrome://extensions` adresini tarayıcıya yapıştırın, geliştirici modunu açın ve klasörü sayfaya sürükleyin. Firefox eklentiyi `about:debugging` sayfasından, kapanana kadar yükler.
+3. Her zamanki gibi indirin. Her indirme kendiliğinden Downspout'a gelir. Eklentinin düğmesi bunu açıp kapatır.
+
+Bu yalnızca bir kez gerekir. Tarayıcı bir eklentiyi bu adımlar olmadan yalnızca kendi mağazasından kurar, bu eklenti henüz orada değil.
 
 Tarayıcılar, eklentilerin indirilenler sayfasını değiştirmesine izin vermez. Bu yüzden eklenti sayfanın açıldığını görür, onu kapatır ve Downspout'u öne getirir. Gizli pencerelere dokunmaz.
 

@@ -14,18 +14,30 @@ English | [Türkçe](README.tr.md)
 
 ## What it does
 
-- **Loads a file in parts.** Up to 16 connections share a file. When one is done, it takes over half of the longest part that is left.
+- **Loads a file in parts.** Downspout begins with 8 connections and adds more, up to 32, for as long as that makes the download faster. One that is done takes over half of the longest part that is left.
 - **Goes on after a pause, a broken line or a restart.** If the file on the server changed in between, it starts again and never mixes the two.
 - **Takes the place of the browser's downloads.** Every download of Chrome, Edge, Brave, Vivaldi, Chromium or Firefox can go to Downspout, also from sites with a login. In Chromium browsers the downloads page opens Downspout.
 - **Keeps order.** A queue, a speed limit for all downloads together, hours in which it may download, and folders by kind of file.
 - **Checks the file.** Give it a SHA-256, and only the right file gets its name.
+- **Speaks your language.** English, Turkish, German and Spanish. It follows the system, and the settings can change it.
 - **Adds many at once.** Paste any text with addresses in it. `part[01-12].rar` stands for twelve files.
 
 There is no account, no advertising and no tracking. Downspout only talks to the servers that you download from.
 
 ## How fast is it
 
-Measured with `tests/speed.rs`, from the start to the finished file:
+A file of 4.08 GB from releases.ubuntu.com on a data centre line, two runs each, one after the other:
+
+| Program | Speed |
+| --- | --- |
+| Downspout, automatic | 384 and 406 MB/s |
+| Downspout, 8 connections | 268 and 280 MB/s |
+| aria2, 16 connections | 297 and 410 MB/s |
+| curl, 1 connection, first 25 seconds | 20 and 51 MB/s |
+
+So it is many times faster than one connection, and level with another good program that uses many. Internet Download Manager was not measured.
+
+Smaller files, measured with `tests/speed.rs` from the start to the finished file:
 
 | Server | 1 connection | 8 connections |
 | --- | --- | --- |
@@ -33,7 +45,7 @@ Measured with `tests/speed.rs`, from the start to the finished file:
 | cloud-images.ubuntu.com, 245 MB | 20.2 MB/s | 64.1 MB/s |
 | nodejs.org, 32 MB | 66.9 MB/s | 39.6 MB/s |
 
-More connections help when a server limits each one, or when it is far away. They cannot make a line faster than it is. The last row shows the other side: a small file from a fast server gains nothing. The numbers of the two real servers come from one run each on one machine, so yours will differ.
+More connections help when a server limits each one, or when it is far away. They cannot make a line faster than it is. The last row shows the other side: a small file from a fast server gains nothing. The numbers of the last two rows come from one run each, and all from one machine, so yours will differ.
 
 ```bash
 cargo test --release --test speed -- --nocapture --test-threads=1
@@ -41,9 +53,11 @@ cargo test --release --test speed -- --nocapture --test-threads=1
 
 ## Connect the browser
 
-1. In Downspout open **Settings, Browsers** and choose **Connect browsers**.
-2. Choose **Show the extension**. In the browser open `chrome://extensions`, turn on developer mode, choose **Load unpacked** and pick that folder. Firefox loads it at `about:debugging`, until it is closed.
-3. Download as always. The button of the extension turns it off and on.
+1. In Downspout open **Settings, Browsers** and choose **Connect my browsers**. The folder of the extension opens, and the address of the extensions page is copied.
+2. Paste that address, `chrome://extensions`, into the browser, turn on developer mode and drag the folder onto the page. Firefox loads it at `about:debugging`, until it is closed.
+3. Download as always. Every download comes to Downspout by itself. The button of the extension turns that off and on.
+
+This is needed once. A browser only installs an extension without these steps when it comes from its store, and this one is not there yet.
 
 A browser does not let an extension replace its downloads page. So the extension sees that the page opens, closes it and brings Downspout to the front. Private windows are left alone.
 

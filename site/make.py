@@ -14,8 +14,8 @@ TEXTS = {
         "soon": "İlk sürüm hazırlanıyor. İndirme bağlantıları burada olacak.",
         "shot": "Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı",
         "speed": "Ne kadar hızlı?",
-        "speed_text": "Ubuntu'nun sunucusundan 245 MB'lık bir dosya, tek makinede birer ölçüm:",
-        "rows": [("1 bağlantı", 20.2, "20,2 MB/s"), ("8 bağlantı", 64.1, "64,1 MB/s")],
+        "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantının en iyi, Downspout'un en kötü ölçümü:",
+        "rows": [("Tek bağlantı", 51, "51 MB/s"), ("Downspout", 384, "384 MB/s")],
         "speed_note": "Kazanç, sunucu her bağlantıyı sınırladığında büyüktür. Hızlı bir sunucudaki küçük dosyada kazanç olmaz ve hiçbir program hattınızı hızlandıramaz.",
         "points": [
             ("Tarayıcının indirmeleri burada", "Eklentiyle Chrome, Edge, Brave, Vivaldi ve Firefox indirmeleri Downspout'a gelir. Chromium tabanlı tarayıcılarda indirilenler sayfası da Downspout'u açar."),
@@ -32,8 +32,8 @@ TEXTS = {
         "soon": "The first version is on its way. The downloads will be here.",
         "shot": "The window of Downspout: a list of downloads, and the parts and the speed of the selected one",
         "speed": "How fast is it?",
-        "speed_text": "A file of 245 MB from Ubuntu's server, one run each on one machine:",
-        "rows": [("1 connection", 20.2, "20.2 MB/s"), ("8 connections", 64.1, "64.1 MB/s")],
+        "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. The best run of one connection against the worst of Downspout:",
+        "rows": [("1 connection", 51, "51 MB/s"), ("Downspout", 384, "384 MB/s")],
         "speed_note": "The gain is large when a server limits each connection. A small file from a fast server gains nothing, and no program can make your line faster.",
         "points": [
             ("Your browser's downloads, here", "With the extension, downloads of Chrome, Edge, Brave, Vivaldi and Firefox go to Downspout. In Chromium browsers the downloads page opens it too."),

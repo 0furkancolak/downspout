@@ -9,6 +9,7 @@ cargo test --features driver
 - `src/engine/` downloads, and knows nothing of the window. `tests/engine.rs` runs it against a server that misbehaves on purpose, and `tests/speed.rs` measures it.
 - `src/view/` is the window. Its tests click and type without a screen.
 - `extension/` is the part in the browser, and `src/browser.rs` its other end.
+- `src/words.txt` has every word of the window in every language, one column each. A test finds the ones that are missing.
 - Comments say why, not what. `shortcut:` marks a simple solution, with its limit and when to replace it.
 - After a change of the dependencies run `packaging/licenses.py`.
 - The feature `driver` lets a script click in the running app. Release builds leave it out.
