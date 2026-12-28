@@ -27,6 +27,16 @@ try_window() {
     wait "$window" || true
 }
 
+# try_command <command...>: a file has to arrive, loaded by the program in the background.
+try_command() {
+    local folder file
+    DOWNSPOUT_DATA_DIR=$(mktemp -d)
+    export DOWNSPOUT_DATA_DIR
+    folder=$(mktemp -d)
+    file=$("$@" get "https://nodejs.org/dist/v24.0.0/SHASUMS256.txt" --folder "$folder" | tr -d '\r')
+    grep -q "node-v24.0.0.tar.gz" "$file"
+}
+
 case "$(uname)" in
     Darwin)
         take_picture() { screencapture -x "$1"; }
@@ -38,6 +48,7 @@ case "$(uname)" in
         # The runner is an Apple silicon Mac, and Rosetta runs the half for Intel there.
         for processor in arm64 x86_64; do
             arch "-$processor" "$program" --version | grep -F "$version"
+            try_command arch "-$processor" "$program"
             try_window "dist/window-macos-$processor.png" arch "-$processor" "$program"
         done
         hdiutil detach -quiet "$volume"
@@ -46,6 +57,8 @@ case "$(uname)" in
         sudo apt-get update -qq
         sudo apt-get install -y -qq xvfb imagemagick xdotool sway grim "./dist/downspout_${version}_amd64.deb" > /dev/null
         /usr/bin/downspout --version | grep -F "$version"
+        # Without a screen, as a script or an assistant calls it.
+        try_command /usr/bin/downspout
         # An empty window has one colour.
         check_picture() {
             local colours
@@ -88,7 +101,11 @@ case "$(uname)" in
         for _ in 1 2; do
             MSYS2_ARG_CONV_EXCL='*' "dist/downspout-$version-x86_64-pc-windows-msvc-setup.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         done
-        "$installed/downspout.exe" --version | grep -F "$version"
+        "$installed/downspout.com" --version | grep -F "$version"
+        try_command "$installed/downspout.com"
+        path_of_user() { powershell -NoProfile -Command "[Environment]::GetEnvironmentVariable('Path', 'User')"; }
+        # Once, although it was installed twice.
+        test "$(path_of_user | tr ';' '\n' | grep -ic 'Programs.Downspout')" = 1
         test -e "$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/Downspout.lnk"
         try_window dist/window-windows.png "$installed/downspout.exe"
         MSYS2_ARG_CONV_EXCL='*' "$installed/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
@@ -98,6 +115,7 @@ case "$(uname)" in
             sleep 1
         done
         test ! -e "$installed/downspout.exe"
+        test "$(path_of_user | grep -ic 'Programs.Downspout')" = 0
         ;;
 esac
 echo "installed, opened and removed Downspout $version"

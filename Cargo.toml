@@ -5,6 +5,15 @@ edition = "2024"
 publish = false
 description = "A download manager: every download, in one calm window"
 license = "Apache-2.0"
+default-run = "downspout"
+
+[[bin]]
+name = "downspout"
+path = "src/main.rs"
+
+[[bin]]
+name = "downspout-console"
+path = "src/console.rs"
 
 [dependencies]
 # Some streams come encrypted with a key that their list names.

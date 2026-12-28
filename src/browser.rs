@@ -216,6 +216,7 @@ fn answer(message: &[u8], data_folder: &Path) -> Result<Value> {
         return Ok(json!({ "ok": true, "offer": offer }));
     }
     let letter: Letter = serde_json::from_value(message).context("The message is not known")?;
+    ensure!(!matches!(letter, Letter::Ask { .. }), "The message is not known");
     if let Letter::Add { url, .. } = &letter {
         // Said now, because the browser lets go of the download after a yes.
         parse_address(url)?;
@@ -230,10 +231,10 @@ pub fn open_window_if_closed(data_folder: &Path) -> Result<()> {
     if inbox::lock(data_folder)?.is_none() {
         return Ok(());
     }
-    let program = std::env::current_exe().context("Could not find out where Downspout is")?;
+    let program = platform::program()?;
     // Started through the system, the app belongs to the Dock and not to the browser.
     let app = program.ancestors().find(|folder| folder.extension().is_some_and(|ending| ending == "app"));
-    let mut command = match app.filter(|_| cfg!(target_os = "macos")) {
+    let command = match app.filter(|_| cfg!(target_os = "macos")) {
         Some(app) => {
             let mut command = Command::new("/usr/bin/open");
             command.arg(app);
@@ -241,7 +242,13 @@ pub fn open_window_if_closed(data_folder: &Path) -> Result<()> {
         }
         None => Command::new(&program),
     };
-    // Its own group, so that it does not end with the browser.
+    start_alone(command)
+}
+
+/// Starts a program that goes on when this one ends.
+pub fn start_alone(mut command: Command) -> Result<()> {
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // Its own group, so that it does not end with the browser or the terminal.
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
     #[cfg(windows)]
@@ -253,7 +260,13 @@ pub fn open_window_if_closed(data_folder: &Path) -> Result<()> {
             DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB,
         );
     }
-    let started = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+    let started = command.spawn();
+    // Some terminals hold on to all that they start and refuse the wish to leave. Without it the program still starts.
+    #[cfg(windows)]
+    let started = started.or_else(|_| {
+        const DETACHED_PROCESS: u32 = 0x0000_0008;
+        std::os::windows::process::CommandExt::creation_flags(&mut command, DETACHED_PROCESS).spawn()
+    });
     started.context("Could not open Downspout")?;
     Ok(())
 }
@@ -296,7 +309,13 @@ mod tests {
     #[test]
     fn only_web_addresses_come_in() {
         let folder = std::env::temp_dir().join(format!("downspout-browser-{}", std::process::id()));
-        for wrong in [r#"{"kind":"add","url":"file:///etc/passwd"}"#, r#"{"kind":"delete"}"#, "[]", "x"] {
+        for wrong in [
+            r#"{"kind":"add","url":"file:///etc/passwd"}"#,
+            r#"{"kind":"delete"}"#,
+            r#"{"kind":"ask","token":"1","request":{"do":"list"}}"#,
+            "[]",
+            "x",
+        ] {
             assert!(answer(wrong.as_bytes(), &folder).is_err(), "{wrong}");
         }
         assert_eq!(answer(br#"{"kind":"hello"}"#, &folder).unwrap()["ok"], true);

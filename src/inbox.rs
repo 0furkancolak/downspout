@@ -8,15 +8,16 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     engine::{Wish, video::Quality},
     files, platform,
+    remote::Request,
 };
 
-/// Nobody needs more for one address, and the browser is not trusted to be brief.
+/// Nobody needs more, and the browser is not trusted to be brief.
 const LARGEST: u64 = 256 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,6 +40,8 @@ pub enum Letter {
         #[serde(default)]
         user_agent: Option<String>,
     },
+    /// From the command line, which waits for the answer with this name.
+    Ask { token: String, request: Request },
 }
 
 impl Letter {
@@ -48,7 +51,7 @@ impl Letter {
 
     pub fn into_wish(self) -> Option<Wish> {
         match self {
-            Self::Show => None,
+            Self::Show | Self::Ask { .. } => None,
             Self::Add { url, page, name, video, cookie, user_agent } => {
                 let filled = |text: Option<String>| text.filter(|text| !text.is_empty());
                 Some(Wish {
@@ -75,7 +78,13 @@ pub fn send(data_folder: &Path, letter: &Letter) -> Result<()> {
     let moment = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
     // The number of the program keeps two that write at the same moment apart. The order of names is the order of time.
     let file = folder.join(format!("{moment:030}-{}.json", std::process::id()));
-    files::write(&file, &serde_json::to_string(letter)?)
+    let content = serde_json::to_string(letter)?;
+    ensure!(content.len() as u64 <= LARGEST, "The message is too long");
+    files::write_passing(&file, &content)
+}
+
+pub fn has_letters(data_folder: &Path) -> bool {
+    fs::read_dir(folder(data_folder)).is_ok_and(|mut entries| entries.next().is_some())
 }
 
 /// Takes all letters out, the oldest first. One that cannot be read is thrown away.

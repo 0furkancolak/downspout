@@ -1,11 +1,13 @@
 pub mod assets;
 pub mod browser;
+pub mod cli;
 pub mod engine;
 pub mod files;
 pub mod format;
 pub mod inbox;
 pub mod language;
 pub mod platform;
+pub mod remote;
 pub mod runtime;
 pub mod settings;
 pub mod theme;

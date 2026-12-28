@@ -3,7 +3,7 @@
 
 use downspout::{
     assets::DownspoutAssets,
-    browser,
+    browser, cli,
     engine::{Engine, parse_address},
     inbox::{self, Letter},
     language, platform, runtime, settings,
@@ -16,17 +16,11 @@ const ID: &str = "app.downspout";
 fn main() -> anyhow::Result<()> {
     let data_folder = platform::data_folder();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match arguments.first().map(String::as_str) {
-        Some("--version") => {
-            println!("downspout {}", env!("CARGO_PKG_VERSION"));
-            return Ok(());
-        }
-        Some("--help") => {
-            println!("downspout [ADDRESS…]\n\nOpens the window, and downloads the addresses.");
-            return Ok(());
-        }
-        Some(first) if browser::is_called_by_browser(first) => return browser::serve(&data_folder),
-        _ => {}
+    if arguments.first().is_some_and(|first| browser::is_called_by_browser(first)) {
+        return browser::serve(&data_folder);
+    }
+    if let Some(code) = cli::run(&arguments, &data_folder) {
+        std::process::exit(code);
     }
     // macOS and debuggers pass on arguments of their own, which begin with a minus.
     for address in arguments.iter().filter(|argument| !argument.starts_with('-')) {

@@ -30,7 +30,7 @@ use crate::{
     inbox::{self, Letter},
     language::{say, t, tf},
     platform::StaysAwake,
-    runtime,
+    remote, runtime,
     settings::Settings,
 };
 
@@ -326,10 +326,14 @@ impl Workspace {
         }
     }
 
-    // Letters from the browser
+    // Letters from the browser and the command line
 
     fn read_letters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for letter in inbox::take(&self.data_folder) {
+            if let Letter::Ask { token, request } = letter {
+                remote::respond(&self.engine, &self.data_folder, &token, request);
+                continue;
+            }
             let is_show = letter == Letter::Show;
             if let Some(wish) = letter.into_wish() {
                 match self.engine.add(wish) {

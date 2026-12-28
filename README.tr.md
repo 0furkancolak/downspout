@@ -25,6 +25,7 @@ macOS, Windows ve Linux için ücretsiz indirme yöneticisi. Dosyayı birden faz
 - **Dosyayı denetler.** SHA-256 değerini verirseniz yalnızca doğru dosya adını alır.
 - **Gece çalışır.** İndirme seçtiğiniz saatte başlar ya da hepsi yalnızca belirli saatlerde iner. Hepsi bitince Downspout kapanabilir, bilgisayarı uyutabilir ya da kapatabilir; iptal etmek için bir dakikanız olur.
 - **Dilinizi konuşur.** Türkçe, İngilizce, Almanca ve İspanyolca. Sistemin dilini izler, ayarlardan değiştirilebilir.
+- **Komut satırından çalışır.** Betikler ve yapay zeka asistanları onunla indirebilir, ekranı olmayan bilgisayarda bile. [Nasıl](#komut-satırı).
 - **Toplu ekler.** İçinde adres geçen herhangi bir metni yapıştırın. `part[01-12].rar` on iki dosya demektir.
 
 Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla konuşur.
@@ -85,6 +86,29 @@ Videoyu oynatın, eklentinin düğmesine basın, kaliteyi ya da yalnızca sesi s
 Yalnızca hakkınız olanı indirin: kendi videolarınız, serbest olanlar ya da sahibinin ve sitenin izin verdikleri.
 
 YouTube çalışmaz, çünkü videolarını yalnızca kendi oynatıcısına verir. Kopya korumalı videolar, hâlâ süren yayınlar ve birden çok bölümden oluşan videolar da inmez. MP4 parçalarında H.264, H.265, AV1 ve AAC, eski tür parçalarda H.264 ile AAC çalışır. Eski tür parçalardaki diğer biçimler `.ts` dosyası olur.
+
+## Komut satırı
+
+Aynı program komut da alır. Hepsini `downspout --help` gösterir. Komutlar ve çıktıları her dilde İngilizcedir, çünkü onları başka programlar okur.
+
+```bash
+downspout look https://example.com/film.m3u8
+downspout get https://example.com/film.m3u8 --quality 720 --folder ~/Filmler
+downspout get https://example.com/big.iso --background --json
+downspout wait 3 --seconds 60 --json
+```
+
+- `get` dosya bitene kadar bekler ve dosyanın yerini yazar. `--background` hemen indirmenin numarasını verir; `wait`, `list`, `show`, `pause`, `resume`, `restart` ve `remove` bu numarayla çalışır.
+- `--json` alan adları değişmeyen JSON yazar. Çıkış kodu, her şey yolundaysa 0, bir şey başarısız olduysa ya da duraklatıldıysa 1, komut yanlışsa 2, `--seconds` süresi dolduysa ve indirme sürüyorsa 3 olur.
+- Pencere açıksa indirmeler orada görünür. Kapalıysa arka planda, işi bitince kendiliğinden kapanan bir program indirir.
+
+Komut çalıştırabilen bir yapay zeka asistanına şu cümle yeter: "Dosya indirmek için `downspout` kullan, önce `downspout --help` çıktısını oku."
+
+Linux ve Windows'ta `downspout` kurulumla gelir, Windows'ta yeni açılan terminalde çalışır. Mac'te bir kez bağlantı oluşturun:
+
+```bash
+sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Downspout.app/Contents/MacOS/downspout /usr/local/bin/downspout
+```
 
 ## Neler yapmaz
 

@@ -24,6 +24,13 @@ What Downspout does so that a download cannot harm you, and what it cannot do.
 - A page cannot start a download through the button on its videos. That only opens the popup.
 - Private windows are left alone, because the list of the app would be a trace.
 
+## The command line
+
+- A command leaves its request in a folder that only your user can read, and gets the answer there. No port is open.
+- Whoever may run commands as you can load files, write them where you may write, and take downloads off the list. That holds for an AI assistant too. `remove` keeps finished files, and with `--trash` they go to the trash.
+- It loads files and never opens them.
+- A download with a name and password in its address loses them when the window opens or closes in between, because they are not written down.
+
 ## Videos
 
 - Lists and pieces come from strangers. Downspout reads them with its own Rust code and no `unsafe`, limits the size of each, and refuses what does not add up. A test joins thousands of files that were broken on purpose.

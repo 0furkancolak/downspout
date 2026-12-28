@@ -22,6 +22,14 @@ pub fn data_folder() -> PathBuf {
     })
 }
 
+/// The program with the window, also when the one for the terminal asks.
+pub fn program() -> anyhow::Result<PathBuf> {
+    use anyhow::Context as _;
+    let program = std::env::current_exe().context("Could not find out where Downspout is")?;
+    // On a Mac a link in another folder may lead into the app.
+    Ok(if cfg!(windows) { program.with_extension("exe") } else { program.canonicalize().unwrap_or(program) })
+}
+
 pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
 }

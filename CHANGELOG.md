@@ -12,5 +12,6 @@ The first version.
 - An extension that hands the downloads of Chromium browsers and Firefox to the app, and finds the videos and files of a page
 - A start time for each download, and quitting, sleep or shutdown when everything is finished
 - More details for those who want them: the server, times, and every connection by itself
+- A command line for scripts and AI assistants, with JSON, that also works without a screen
 - English, Turkish, German and Spanish
 - Packages for macOS, Windows and Linux

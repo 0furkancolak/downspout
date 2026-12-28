@@ -20,6 +20,16 @@ pub fn read(file: &Path) -> Result<Option<String>> {
 
 /// Writes a new file and then swaps it in, so a crash halfway keeps the old one.
 pub fn write(file: &Path, content: &str) -> Result<()> {
+    swap_in(file, content, true)
+}
+
+/// For a message that is read and deleted at once. It does not wait for the disk, which can take seconds while large
+/// files are written.
+pub fn write_passing(file: &Path, content: &str) -> Result<()> {
+    swap_in(file, content, false)
+}
+
+fn swap_in(file: &Path, content: &str, is_lasting: bool) -> Result<()> {
     let could_not_write = || format!("Could not write {}", file.display());
     if let Some(folder) = file.parent() {
         platform::make_private_folder(folder).with_context(could_not_write)?;
@@ -35,7 +45,9 @@ pub fn write(file: &Path, content: &str) -> Result<()> {
         .open(&new_file)
         .with_context(could_not_write)?;
     writer.write_all(content.as_bytes()).with_context(could_not_write)?;
-    writer.sync_all().with_context(could_not_write)?;
+    if is_lasting {
+        writer.sync_all().with_context(could_not_write)?;
+    }
     drop(writer);
     fs::rename(&new_file, file).with_context(could_not_write)
 }

@@ -158,7 +158,8 @@ impl Download {
 }
 
 /// What a person or the browser asks for.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Wish {
     pub url: String,
     pub page: Option<String>,
@@ -272,6 +273,32 @@ impl Entry {
         let last: Vec<u64> = self.speeds.iter().rev().take(SPEEDS_AVERAGED).copied().collect();
         let ticks = last.len().max(1) as u64;
         last.iter().sum::<u64>() * 1000 / (ticks * TICK.as_millis() as u64)
+    }
+
+    fn shown(&self) -> Shown {
+        Shown {
+            received: self.received(),
+            speed: self.speed(),
+            connections: self.running.as_ref().map_or(0, |running| running.live.connections()),
+            stretches: match &self.running {
+                Some(running) => running.live.stretches(),
+                None => {
+                    let parts = self.download.parts.iter();
+                    let still = |part: &Part| Stretch {
+                        start: part.start,
+                        next: part.written,
+                        end: part.end,
+                        is_active: false,
+                        speed: 0,
+                    };
+                    parts.map(still).collect()
+                }
+            },
+            time: Duration::from_millis(self.download.milliseconds)
+                + self.running.as_ref().map_or(Duration::ZERO, |running| running.begun.elapsed()),
+            story: self.running.as_ref().map(|running| running.live.story()).or_else(|| self.story.clone()),
+            download: self.download.clone(),
+        }
     }
 
     /// Asks the transfer to end. It saves what it has and then says so.
@@ -389,30 +416,7 @@ impl Engine {
     /// The newest first.
     pub fn shown(&self) -> Vec<Shown> {
         let list = self.list();
-        let shown = list.entries.iter().rev().map(|entry| Shown {
-            received: entry.received(),
-            speed: entry.speed(),
-            connections: entry.running.as_ref().map_or(0, |running| running.live.connections()),
-            stretches: match &entry.running {
-                Some(running) => running.live.stretches(),
-                None => {
-                    let parts = entry.download.parts.iter();
-                    let still = |part: &Part| Stretch {
-                        start: part.start,
-                        next: part.written,
-                        end: part.end,
-                        is_active: false,
-                        speed: 0,
-                    };
-                    parts.map(still).collect()
-                }
-            },
-            time: Duration::from_millis(entry.download.milliseconds)
-                + entry.running.as_ref().map_or(Duration::ZERO, |running| running.begun.elapsed()),
-            story: entry.running.as_ref().map(|running| running.live.story()).or_else(|| entry.story.clone()),
-            download: entry.download.clone(),
-        });
-        shown.collect()
+        list.entries.iter().rev().map(Entry::shown).collect()
     }
 
     /// Bytes in a second for the last minute, the newest last.
@@ -1084,6 +1088,24 @@ fn load(data_folder: &Path) -> Result<Vec<Download>> {
         fs::rename(&file, &kept).context("The list of downloads is damaged and could not be put aside")?;
         bail!("The list of downloads was damaged and is now in {}: {error}", kept.display())
     })
+}
+
+/// The list as it was left, when no engine has it. The newest first.
+pub fn saved(data_folder: &Path) -> Result<Vec<Shown>> {
+    let entries = load(data_folder)?.into_iter().rev().map(|mut download| {
+        if matches!(download.state, State::Downloading | State::Checking) {
+            download.state = State::Queued;
+        }
+        Entry::new(download, Secrets::default()).shown()
+    });
+    Ok(entries.collect())
+}
+
+/// An address that somebody typed, with the login in it as a header.
+pub fn source(text: &str) -> Result<Source> {
+    let mut url = parse_address(text)?;
+    let authorization = take_login(&mut url);
+    Ok(Source { url, page: None, secrets: Secrets { authorization, ..Secrets::default() } })
 }
 
 /// Adds the scheme when somebody leaves it out.

@@ -72,31 +72,39 @@ if [ "$target" = universal-apple-darwin ]; then
     export MACOSX_DEPLOYMENT_TARGET=11.0
     programs=()
     for mac_target in "${mac_targets[@]}"; do
-        cargo build --release --locked --target "$mac_target"
+        cargo build --release --locked --bin downspout --target "$mac_target"
         programs+=("$target_folder/$mac_target/release/downspout")
     done
     mkdir -p "$target_folder/universal"
     binary="$target_folder/universal/downspout"
     lipo -create "${programs[@]}" -output "$binary"
 else
-    cargo build --release --locked
+    bins=(--bin downspout)
+    # Beside the window, Windows needs a program of its own for the terminal.
+    [ -z "$exe" ] || bins+=(--bin downspout-console)
+    cargo build --release --locked "${bins[@]}"
     binary="$target_folder/release/downspout$exe"
 fi
-for private_path in "$cargo_home" "$source_folder" "$target_folder" "$home_folder"; do
-    if grep -aqF -e "$private_path/" -e "$private_path\\" "$binary"; then
-        # The C code of some crates keeps its folder there. At GitHub that names nobody.
-        if [ -n "$exe" ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
-            echo "$binary contains the path $private_path"
-            continue
+binaries=("$binary")
+[ -z "$exe" ] || binaries+=("$target_folder/release/downspout-console.exe")
+for binary in "${binaries[@]}"; do
+    for private_path in "$cargo_home" "$source_folder" "$target_folder" "$home_folder"; do
+        if grep -aqF -e "$private_path/" -e "$private_path\\" "$binary"; then
+            # The C code of some crates keeps its folder there. At GitHub that names nobody.
+            if [ -n "$exe" ] && [ "${GITHUB_ACTIONS:-}" = true ]; then
+                echo "$binary contains the path $private_path"
+                continue
+            fi
+            echo "error: $binary contains the path $private_path" >&2
+            exit 1
         fi
-        echo "error: $binary contains the path $private_path" >&2
+    done
+    if [ -n "$exe" ] && grep -aqi "vcruntime140" "$binary"; then
+        echo "error: $binary needs the Visual C++ runtime" >&2
         exit 1
     fi
 done
-if [ -n "$exe" ] && grep -aqi "vcruntime140" "$binary"; then
-    echo "error: $binary needs the Visual C++ runtime" >&2
-    exit 1
-fi
+binary=${binaries[0]}
 
 rm -rf "$folder" "$folder".*
 mkdir -p "$folder/docs" "$folder/brand/logo"
@@ -109,6 +117,9 @@ if [ "$(uname)" = Darwin ]; then
     sign "$folder/downspout"
     make_app
 elif [ -n "$exe" ]; then
+    # Somebody who types "downspout" gets the .com before the .exe.
+    cp "${binaries[1]}" "$folder/downspout.com"
+    "$folder/downspout.com" --version
     # For whoever wants no setup program.
     (cd dist && 7z a -bso0 "$(basename "$folder").zip" "$(basename "$folder")")
 else

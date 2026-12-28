@@ -25,6 +25,7 @@ English | [Türkçe](README.tr.md)
 - **Checks the file.** Give it a SHA-256, and only the right file gets its name.
 - **Works at night.** A download can begin at a time you choose, or all of them only in certain hours. When everything is finished, Downspout can quit, or put the computer to sleep or shut it down, with a minute to stop it.
 - **Speaks your language.** English, Turkish, German and Spanish. It follows the system, and the settings can change it.
+- **Works from the command line.** Scripts and AI assistants can download with it, also on a computer without a screen. [How](#command-line).
 - **Adds many at once.** Paste any text with addresses in it. `part[01-12].rar` stands for twelve files.
 
 There is no account, no advertising and no tracking. Downspout only talks to the servers that you download from.
@@ -85,6 +86,29 @@ Play the video, press the button of the extension and choose a quality, or only 
 Load only what you may: your own videos, free ones, or those whose owner and page allow it.
 
 YouTube does not work, because it gives its videos only to its own player. The same goes for copy protection, streams that are still running, and videos made of several sections. H.264, H.265, AV1 and AAC in MP4 pieces work, and H.264 with AAC in older ones. Anything else in older pieces becomes a `.ts` file.
+
+## Command line
+
+The same program takes commands. `downspout --help` shows all of them.
+
+```bash
+downspout look https://example.com/film.m3u8
+downspout get https://example.com/film.m3u8 --quality 720 --folder ~/Films
+downspout get https://example.com/big.iso --background --json
+downspout wait 3 --seconds 60 --json
+```
+
+- `get` waits until the file is finished and prints where it is. `--background` prints the number of the download at once, and `wait`, `list`, `show`, `pause`, `resume`, `restart` and `remove` take that number.
+- `--json` prints JSON with names that stay the same. The exit code is 0 when everything worked, 1 when something failed or was paused, 2 for a wrong command, and 3 when the time of `--seconds` is over and the download goes on.
+- With the window open, the downloads appear there. Without it, a program in the background loads them and ends by itself.
+
+An AI assistant that may run commands needs no more than this sentence: "Use `downspout` to download files, and read `downspout --help` first."
+
+On Linux and Windows `downspout` is there after the installation, on Windows in the next terminal you open. On a Mac, make a link once:
+
+```bash
+sudo mkdir -p /usr/local/bin && sudo ln -s /Applications/Downspout.app/Contents/MacOS/downspout /usr/local/bin/downspout
+```
 
 ## What it does not do
 
