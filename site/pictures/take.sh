@@ -105,9 +105,10 @@ take "window-$language"
 export DOWNSPOUT_DATA_DIR="$HOME/data-2"
 mkdir "$DOWNSPOUT_DATA_DIR"
 echo "{\"folder\":\"$HOME/Downloads\"}" > "$DOWNSPOUT_DATA_DIR/settings.json"
-downspout get http://127.0.0.1:8000/page.html http://127.0.0.1:8000/index.html http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null || true
 downspout > "$pictures/downspout-2.log" 2>&1 &
 sleep 8
+downspout get --background http://127.0.0.1:8000/index.html http://127.0.0.1:8000/0.m3u8 http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null
+sleep 2
 window=$(xdotool search --onlyvisible --class downspout | sort -n | tail -1)
 xdotool search --onlyvisible --class downspout
 xdotool windowraise "$window" windowfocus "$window"
