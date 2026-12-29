@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the pages of the site into site/public/, in Turkish at / and in English at /en/.
+"""Writes the pages of the site into site/public/, in Turkish at / and in English at /en/."""
 
-DOWNSPOUT_RELEASES, the address of the releases, puts a link to them in the place of the line that says they are to come.
-"""
-
-import os
 from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent / "public"
@@ -15,7 +11,6 @@ TEXTS = {
         "title": "Downspout: Ücretsiz indirme yöneticisi",
         "head": "Dosyalar daha hızlı insin, yarım kalmasın",
         "lead": "Downspout dosyayı aynı anda birkaç bağlantıyla indirir ve kaldığı yerden devam eder. macOS, Windows ve Linux için ücretsizdir.",
-        "soon": "İlk sürüm hazırlanıyor. İndirme bağlantıları burada olacak.",
         "load": "Downspout'u indir",
         "shot": "Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı",
         "speed": "Ne kadar hızlı?",
@@ -37,7 +32,6 @@ TEXTS = {
         "title": "Downspout: Free download manager",
         "head": "Faster downloads that never have to start over",
         "lead": "Downspout loads a file over several connections at once and goes on where it stopped. Free for macOS, Windows and Linux.",
-        "soon": "The first version is on its way. The downloads will be here.",
         "load": "Download Downspout",
         "shot": "The window of Downspout: a list of downloads, and the parts and the speed of the selected one",
         "speed": "How fast is it?",
@@ -70,7 +64,8 @@ h2{font-size:1.7rem;font-weight:500;margin:88px 0 12px}
 h3{font-size:1.1rem;font-weight:500;margin-bottom:6px}
 p{max-width:62ch;color:#a8a8a8}
 .lead{font-size:1.2rem;color:#d6d6d6}
-.soon{margin:24px 0 48px;padding-left:14px;border-left:2px solid #8ab8f5}
+.load{margin:28px 0 48px}
+.load a{display:inline-block;padding:12px 22px;border-radius:8px;background:#8ab8f5;color:#121212;font-weight:600;text-decoration:none}
 .shot{display:block;width:100%%;height:auto;border:1px solid #2a2a2a}
 dl{margin:24px 0}
 dl div{display:grid;grid-template-columns:120px 1fr 96px;gap:16px;align-items:center;padding:6px 0}
@@ -83,10 +78,9 @@ dd{margin:0}
 @media(max-width:560px){dl div{grid-template-columns:1fr auto;gap:4px 16px}dl .bar{grid-row:2;grid-column:1/-1}}
 """
 
-releases = os.environ.get("DOWNSPOUT_RELEASES")
+RELEASES = "https://github.com/0furkancolak/downspout/releases/latest"
 
 for language, text in TEXTS.items():
-    soon = f'<a href="{releases}">{text["load"]}</a>' if releases else text["soon"]
     most = max(value for _, value, _ in text["rows"])
     rows = "".join(
         f'<div><dt>{name}</dt><dd class="bar"><i style="width:{value / most:.1%}"></i></dd><dd class="number">{label}</dd></div>'
@@ -109,7 +103,7 @@ for language, text in TEXTS.items():
 <main>
 <h1>{text["head"]}</h1>
 <p class="lead">{text["lead"]}</p>
-<p class="soon">{soon}</p>
+<p class="load"><a href="{RELEASES}">{text["load"]}</a></p>
 <img class="shot" src="{base}downspout.png" width="2240" height="1440" alt="{text["shot"]}">
 <h2>{text["speed"]}</h2>
 <p>{text["speed_text"]}</p>
