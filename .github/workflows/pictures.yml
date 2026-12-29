@@ -28,7 +28,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb imagemagick xdotool xclip openbox ffmpeg webp fonts-inter ./package/*.deb > /dev/null
+          sudo apt-get install -y -qq xvfb imagemagick xdotool xclip openbox ffmpeg fonts-inter libegl1 libgles2 libgl1-mesa-dri ./package/*.deb > /dev/null
           cd "$RUNNER_TEMP" && npm install --silent playwright@1 && npx playwright install --with-deps chromium > /dev/null
       - run: site/pictures/take.sh ${{ matrix.language }} "$RUNNER_TEMP/pictures"
       - uses: actions/upload-artifact@v4

@@ -22,8 +22,17 @@ Xvfb "$DISPLAY" -screen 0 2560x1700x24 > /dev/null 2>&1 &
 sleep 2
 openbox > /dev/null 2>&1 &
 downspout > "$pictures/downspout.log" 2>&1 &
-sleep 10
-window=$(xdotool search --onlyvisible --class downspout | head -1)
+for _ in $(seq 30); do
+    if window=$(xdotool search --onlyvisible --class downspout); then break; fi
+    sleep 1
+done
+if [ -z "$window" ]; then
+    jobs
+    xdotool search --name "" getwindowname %@
+    import -window root "$pictures/screen.png"
+    exit 1
+fi
+window=${window%%$'\n'*}
 xdotool getwindowgeometry "$window"
 
 take() { import -window "$window" "$pictures/$1.png"; }
