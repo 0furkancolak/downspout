@@ -20,7 +20,7 @@ TEXTS = {
         "shot": "Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı",
         "speed": "Ne kadar hızlı?",
         "speed_text": "Ubuntu'nun sunucusundan 4 GB'lık bir dosya, veri merkezi hattında. Tek bağlantı ve otomatik ayardaki Downspout, üçer ölçümün ortancası:",
-        "rows": [("Tek bağlantı", 93, "93 MB/s"), ("Downspout", 505, "505 MB/s")],
+        "rows": [("Tek bağlantı", 93, "93 MB/s"), ("Downspout", 516, "516 MB/s")],
         "speed_note": "Kazanç, sunucu her bağlantıyı sınırladığında büyüktür. Hızlı bir sunucudaki küçük dosyada kazanç olmaz ve hiçbir program hattınızı hızlandıramaz.",
         "points": [
             ("Tarayıcının indirmeleri burada", "Eklentiyle Chrome, Edge, Brave, Vivaldi ve Firefox indirmeleri Downspout'a gelir. Chromium tabanlı tarayıcılarda indirilenler sayfası da Downspout'u açar."),
@@ -42,7 +42,7 @@ TEXTS = {
         "shot": "The window of Downspout: a list of downloads, and the parts and the speed of the selected one",
         "speed": "How fast is it?",
         "speed_text": "A file of 4 GB from Ubuntu's server on a data centre line. One connection and Downspout with its automatic setting, the middle one of three runs each:",
-        "rows": [("1 connection", 93, "93 MB/s"), ("Downspout", 505, "505 MB/s")],
+        "rows": [("1 connection", 93, "93 MB/s"), ("Downspout", 516, "516 MB/s")],
         "speed_note": "The gain is large when a server limits each connection. A small file from a fast server gains nothing, and no program can make your line faster.",
         "points": [
             ("Your browser's downloads, here", "With the extension, downloads of Chrome, Edge, Brave, Vivaldi and Firefox go to Downspout. In Chromium browsers the downloads page opens it too."),
