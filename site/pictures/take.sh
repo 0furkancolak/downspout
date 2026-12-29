@@ -7,15 +7,19 @@ here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$2"
 pictures=$(cd "$2" && pwd)
 npm_folder=$(dirname "$pictures")
+export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
 HOME=$(mktemp -d)
 export HOME DISPLAY=:97 DOWNSPOUT_DATA_DIR="$HOME/data" LANGUAGE="$language"
 # OpenGL, as in packaging/try-installers.sh.
 export VK_ICD_FILENAMES=/nowhere GPUI_X11_SCALE_FACTOR=2
-mkdir -p "$HOME/Downloads" "$HOME/.config/chromium" "$DOWNSPOUT_DATA_DIR" "$HOME/.config/fontconfig" "$HOME/page"
-cat > "$HOME/.config/fontconfig/fonts.conf" <<'XML'
+mkdir -p "$HOME/Downloads" "$HOME/.config/chromium" "$DOWNSPOUT_DATA_DIR" "$HOME/page"
+# The system-wide file is the one that the window reads.
+sudo tee /etc/fonts/local.conf > /dev/null <<'XML'
 <?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>
-<match target="pattern"><edit name="family" mode="prepend" binding="strong"><string>Inter</string></edit></match></fontconfig>
+<alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
+<alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias></fontconfig>
 XML
+fc-cache -f
 echo "{\"language\":\"$language\",\"folder\":\"$HOME/Downloads\",\"shows_more\":true}" > "$DOWNSPOUT_DATA_DIR/settings.json"
 
 Xvfb "$DISPLAY" -screen 0 2560x1700x24 > /dev/null 2>&1 &
@@ -51,7 +55,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory "$HOME/page" > /dev/nul
 
 click 721 420
 take connect-before
-click 480 260
+click 464 130
 take connect-waiting
 ls -R "$HOME/.config/chromium" || true
 # The browser that has the extension takes the click on a link, and the window has to notice both.
