@@ -80,10 +80,15 @@ fn read(about: &Value) -> Result<(Manifest, Option<String>)> {
     let is_original = |format: &&Value| !format["format_id"].as_str().unwrap_or_default().contains("drc");
     let is_open = |format: &&Value| format["has_drm"] != true;
     // They come with the best last.
-    let sound = formats.iter().rev().filter(is_open).filter(is_original).find_map(|format| {
-        let is_sound = format["ext"] == "m4a" && codec(format, "vcodec").is_none();
-        Some((place(format).filter(|_| is_sound)?, rate(format), format))
-    });
+    let sounds = || {
+        formats.iter().rev().filter(is_open).filter(is_original).filter_map(|format| {
+            let is_sound = format["ext"] == "m4a" && codec(format, "vcodec").is_none();
+            Some((place(format).filter(|_| is_sound)?, rate(format), format))
+        })
+    };
+    // AAC plays everywhere. What YouTube calls better, such as IAMF or AC-3, stays silent in many players.
+    let is_aac = |format: &Value| codec(format, "acodec").is_some_and(|codec| codec.starts_with("mp4a"));
+    let sound = sounds().find(|(.., format)| is_aac(format)).or_else(|| sounds().next());
     let pictures = formats.iter().filter(is_open).filter(|format| format["ext"] == "mp4");
     let pictures = pictures.filter_map(|format| {
         let codecs = codec(format, "vcodec")?;
@@ -135,6 +140,7 @@ mod tests {
             file("140", "m4a", "none", "mp4a.40.2", None, 128.),
             file("140-drc", "m4a", "none", "mp4a.40.2", None, 128.),
             file("251", "webm", "none", "opus", None, 160.),
+            file("773", "m4a", "none", "iamf.001.001.Opus", None, 900.),
             file("18", "mp4", "avc1.42", "mp4a.40.2", Some(360), 900.),
             file("134", "mp4", "avc1.4d", "none", Some(360), 500.),
             file("137", "mp4", "avc1.64", "none", Some(1080), 4000.),

@@ -631,7 +631,8 @@ fn client() -> reqwest::Result<Client> {
     {
         return Ok(client.clone());
     }
+    let is_forked = client.is_some();
     // After a fork its open connections still belong to the other process, and to end them here would disturb it.
-    std::mem::forget(client.replace((process, transfer::client()?)));
+    std::mem::forget(client.replace((process, transfer::client(is_forked)?)));
     Ok(client.as_ref().expect("it was just made").1.clone())
 }

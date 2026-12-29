@@ -29,6 +29,11 @@ async function followSetting() {
   }
 }
 
+/** The window of the app waits for this while a person connects the browser. */
+api.runtime.onInstalled.addListener(() => {
+  api.runtime.sendNativeMessage(HOST, { kind: "hello" }).then(clearProblem, showProblem);
+});
+
 api.runtime.onStartup.addListener(followSetting);
 api.runtime.onInstalled.addListener(followSetting);
 api.storage.onChanged.addListener(followSetting);

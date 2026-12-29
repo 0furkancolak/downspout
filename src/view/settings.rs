@@ -1,5 +1,7 @@
 //! The settings, in one dialog with its pages at the left. The list of shortcuts is one of them.
 
+use std::time::Duration;
+
 use gpui_kit::{
     component::{
         ActiveTheme as _, Selectable as _, Sizable as _, WindowExt as _,
@@ -57,10 +59,18 @@ impl Page {
     }
 }
 
+struct Connected {
+    names: Vec<&'static str>,
+    /// Those whose page for extensions a click can open.
+    with_page: Vec<&'static str>,
+    opened: Option<&'static str>,
+    is_greeted: bool,
+}
+
 struct SettingsView {
     page: Page,
     /// What connecting the browsers gave.
-    connected: Option<Result<Vec<&'static str>, String>>,
+    connected: Option<Result<Connected, String>>,
     helpers: [bool; 2],
     is_looking: bool,
     /// What looking for new versions gave.
@@ -104,19 +114,69 @@ impl SettingsView {
     fn connect_browsers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let work = runtime::spawn_blocking(cx, || {
             let folder = platform::data_folder();
-            Ok((browser::unpack_extension(&folder)?, browser::connect(&folder)?))
+            browser::forget_greeting(&folder);
+            Ok((browser::unpack_extension(&folder)?, browser::connect(&folder)?, browser::with_page()))
         });
         cx.spawn_in(window, async move |view, cx| {
             let connected = work.await.map_err(|error| format!("{error:#}"));
-            _ = view.update_in(cx, |view, window, cx| {
-                if let Ok((folder, names)) = &connected
-                    && !names.is_empty()
-                {
-                    cx.write_to_clipboard(ClipboardItem::new_string("chrome://extensions".into()));
-                    cx.reveal_path(folder);
+            let is_waiting = view.update_in(cx, |view, window, cx| {
+                cx.notify();
+                let (folder, names, with_page) = match connected {
+                    Ok(connected) => connected,
+                    Err(error) => {
+                        view.connected = Some(Err(error));
+                        return false;
+                    }
+                };
+                let is_waiting = !names.is_empty();
+                let only = if let [only] = with_page[..] { Some(only) } else { None };
+                view.connected = Some(Ok(Connected { names, with_page, opened: None, is_greeted: false }));
+                if is_waiting {
                     change(|settings| settings.is_connected = true, window, cx);
+                    match only {
+                        Some(name) => view.open_page(name, cx),
+                        None => {
+                            cx.write_to_clipboard(ClipboardItem::new_string(browser::EXTENSIONS_PAGE.into()));
+                            cx.reveal_path(&folder);
+                        }
+                    }
                 }
-                view.connected = Some(connected.map(|(_, names)| names));
+                is_waiting
+            });
+            if !is_waiting.unwrap_or(false) {
+                return;
+            }
+            // Ends with the settings, or when the extension is there.
+            while !browser::was_greeted(&platform::data_folder()) {
+                cx.background_executor().timer(Duration::from_millis(500)).await;
+                if view.upgrade().is_none() {
+                    return;
+                }
+            }
+            _ = view.update(cx, |view, cx| {
+                if let Some(Ok(connected)) = &mut view.connected {
+                    connected.is_greeted = true;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// The page of the browser, and the folder that belongs on it in front.
+    fn open_page(&mut self, name: &'static str, cx: &mut Context<Self>) {
+        let work = runtime::spawn_blocking(cx, move || browser::open_page(name));
+        cx.spawn(async move |view, cx| {
+            let opened = work.await.map_err(|error| format!("{error:#}"));
+            _ = view.update(cx, |view, cx| {
+                match (opened, &mut view.connected) {
+                    (Ok(()), Some(Ok(connected))) => {
+                        connected.opened = Some(name);
+                        cx.reveal_path(&platform::data_folder().join("extension"));
+                    }
+                    (Err(error), _) => view.connected = Some(Err(error)),
+                    _ => {}
+                }
                 cx.notify();
             });
         })
@@ -178,7 +238,7 @@ impl SettingsView {
 
     fn render_browsers(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let muted = cx.theme().muted_foreground;
-        let step = |number: &'static str, text: &'static str| {
+        let step = |number: &'static str, text: String| {
             h_flex()
                 .items_start()
                 .gap_3()
@@ -191,36 +251,52 @@ impl SettingsView {
             .small()
             .label(t("Connect my browsers"))
             .on_click(cx.listener(|view, _, window, cx| view.connect_browsers(window, cx)));
-        let result = self.connected.as_ref().map(|connected| {
-            let (text, color) = match connected {
-                Ok(names) if names.is_empty() => {
-                    (t("No browser that Downspout knows was found.").into(), cx.theme().danger)
-                }
-                Ok(names) => (
-                    tf(
-                        "Connected: {}. The folder of the extension is open, and its address is copied.",
-                        &[&names.join(", ")],
-                    ),
-                    muted,
-                ),
-                Err(error) => (say(error), cx.theme().danger),
-            };
-            div().id("connected").test_support().text_sm().text_color(color).child(text)
+        let (text, color) = match &self.connected {
+            None => (String::new(), muted),
+            Some(Ok(connected)) if connected.names.is_empty() => {
+                (t("No browser that Downspout knows was found.").into(), cx.theme().danger)
+            }
+            Some(Ok(connected)) if connected.is_greeted => (
+                t("The extension is there. Downloads of the browser come here now.").into(),
+                cx.theme().success,
+            ),
+            Some(Ok(_)) => (t("Waiting for the extension").into(), muted),
+            Some(Err(error)) => (say(error), cx.theme().danger),
+        };
+        let result = div().id("connected").test_support().flex_1().text_sm().text_color(color).child(text);
+        let known = self.connected.as_ref().and_then(|connected| connected.as_ref().ok());
+        let pages = known.filter(|known| known.with_page.len() > 1).map(|known| {
+            h_flex().gap_2().flex_wrap().children(known.with_page.iter().map(|&name| {
+                Button::new(name)
+                    .outline()
+                    .small()
+                    .label(tf("Open {}", &[&name]))
+                    .on_click(cx.listener(move |view, _, _, cx| view.open_page(name, cx)))
+            }))
         });
+        let first = match known {
+            Some(Connected { opened: Some(name), .. }) => {
+                tf("Turn on developer mode at the top right of the page that is open in {}.", &[name])
+            }
+            Some(known) if known.with_page.len() > 1 => {
+                t("Choose the browser above. On its page, turn on developer mode at the top right.").into()
+            }
+            _ if cfg!(target_os = "macos") => {
+                t("The button opens the page for extensions. Turn on developer mode there, at the top right.").into()
+            }
+            _ => t("One time only: paste the copied address chrome://extensions into the browser and turn on developer mode there.").into(),
+        };
         v_flex()
             .gap_4()
             .py_2()
             .pr_3()
-            .child(h_flex().child(connect))
-            .children(result)
-            .child(step(
-                "1",
-                t("One time only: paste the copied address chrome://extensions into the browser and turn on developer mode there."),
-            ))
-            .child(step("2", t("Drag the folder “extension” onto that page.")))
+            .child(h_flex().gap_3().child(connect).child(result))
+            .children(pages)
+            .child(step("1", first))
+            .child(step("2", t("Drag the folder “extension” onto that page.").into()))
             .child(step(
                 "3",
-                t("From then on every download of the browser comes here by itself, and its downloads page opens this window. The button of the extension turns that off."),
+                t("From then on every download of the browser comes here by itself, and its downloads page opens this window. The button of the extension turns that off.").into(),
             ))
             .child(div().text_xs().text_color(muted).child(
                 t("The extension passes on the address, the page and the cookies of the server, so that downloads behind a login work. Cookies stay in memory and are never saved in the list."),

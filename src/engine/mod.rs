@@ -367,7 +367,7 @@ impl Engine {
         };
         let engine = Self(Arc::new(Inner {
             data_folder,
-            client: transfer::client()?,
+            client: transfer::client(false)?,
             limiter: Arc::new(Limiter::new(rules.rate)),
             list: Mutex::new(list),
             saving: Mutex::new(()),

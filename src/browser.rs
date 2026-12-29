@@ -46,6 +46,8 @@ const EXTENSION: [(&str, &[u8]); 13] = [
 
 struct Browser {
     name: &'static str,
+    /// What the Mac calls its app.
+    app: &'static str,
     /// Its folder in the home of the user. It is there when the browser was used.
     mac: &'static str,
     linux: &'static str,
@@ -57,6 +59,7 @@ struct Browser {
 const BROWSERS: [Browser; 6] = [
     Browser {
         name: "Chrome",
+        app: "Google Chrome",
         mac: "Library/Application Support/Google/Chrome",
         linux: ".config/google-chrome",
         windows: r"Google\Chrome",
@@ -64,6 +67,7 @@ const BROWSERS: [Browser; 6] = [
     },
     Browser {
         name: "Edge",
+        app: "Microsoft Edge",
         mac: "Library/Application Support/Microsoft Edge",
         linux: ".config/microsoft-edge",
         windows: r"Microsoft\Edge",
@@ -71,6 +75,7 @@ const BROWSERS: [Browser; 6] = [
     },
     Browser {
         name: "Brave",
+        app: "Brave Browser",
         mac: "Library/Application Support/BraveSoftware/Brave-Browser",
         linux: ".config/BraveSoftware/Brave-Browser",
         windows: r"BraveSoftware\Brave-Browser",
@@ -78,6 +83,7 @@ const BROWSERS: [Browser; 6] = [
     },
     Browser {
         name: "Vivaldi",
+        app: "Vivaldi",
         mac: "Library/Application Support/Vivaldi",
         linux: ".config/vivaldi",
         windows: r"Vivaldi",
@@ -85,6 +91,7 @@ const BROWSERS: [Browser; 6] = [
     },
     Browser {
         name: "Chromium",
+        app: "Chromium",
         mac: "Library/Application Support/Chromium",
         linux: ".config/chromium",
         windows: r"Chromium",
@@ -92,12 +99,47 @@ const BROWSERS: [Browser; 6] = [
     },
     Browser {
         name: "Firefox",
+        app: "Firefox",
         mac: "Library/Application Support/Mozilla",
         linux: ".mozilla",
         windows: r"Mozilla",
         is_firefox: true,
     },
 ];
+
+/// The page of a browser where an extension is added.
+pub const EXTENSIONS_PAGE: &str = "chrome://extensions";
+
+/// Written when the extension says something, so that the window sees that it is there.
+const GREETING: &str = "greeting";
+
+/// The browsers whose page for extensions this program can open. Those of Windows and Linux refuse such an address from
+/// another program, and Firefox has no such page.
+pub fn with_page() -> Vec<&'static str> {
+    let folders = [PathBuf::from("/Applications"), platform::home().join("Applications")];
+    let is_here = |browser: &&Browser| {
+        folders.iter().any(|folder| folder.join(format!("{}.app", browser.app)).is_dir())
+    };
+    let can_open = BROWSERS.iter().filter(|browser| cfg!(target_os = "macos") && !browser.is_firefox);
+    can_open.filter(is_here).map(|browser| browser.name).collect()
+}
+
+/// Opens the page for extensions in one of `with_page`.
+pub fn open_page(name: &str) -> Result<()> {
+    let browser = BROWSERS.iter().find(|browser| browser.name == name).context("The browser is not known")?;
+    let status = Command::new("/usr/bin/open").args(["-a", browser.app, EXTENSIONS_PAGE]).status();
+    ensure!(status.is_ok_and(|status| status.success()), "Could not open {name}");
+    Ok(())
+}
+
+/// Forgets that an extension was here, to notice the next one.
+pub fn forget_greeting(data_folder: &Path) {
+    _ = fs::remove_file(data_folder.join(GREETING));
+}
+
+pub fn was_greeted(data_folder: &Path) -> bool {
+    data_folder.join(GREETING).exists()
+}
 
 /// Whether a browser started the program: it names its extension, or the file that led it here.
 pub fn is_called_by_browser(first_argument: &str) -> bool {
@@ -204,6 +246,8 @@ pub fn serve(data_folder: &Path) -> Result<()> {
 
 fn answer(message: &[u8], data_folder: &Path) -> Result<Value> {
     let message: Value = serde_json::from_slice(message).context("The message could not be read")?;
+    // Only the window looks for it, and that has made the folder already.
+    _ = fs::write(data_folder.join(GREETING), "");
     if message["kind"] == "hello" {
         return Ok(json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }));
     }
@@ -335,6 +379,12 @@ mod tests {
         }
         assert_eq!(answer(br#"{"kind":"hello"}"#, &folder).unwrap()["ok"], true);
         assert!(!folder.exists());
+        fs::create_dir_all(&folder).unwrap();
+        answer(br#"{"kind":"hello"}"#, &folder).unwrap();
+        assert!(was_greeted(&folder));
+        forget_greeting(&folder);
+        assert!(!was_greeted(&folder));
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[cfg(unix)]

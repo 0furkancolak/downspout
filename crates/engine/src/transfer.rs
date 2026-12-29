@@ -377,7 +377,8 @@ enum Begun {
     Early(Early),
 }
 
-pub fn client() -> reqwest::Result<Client> {
+/// `is_forked` is for a process that was split off from one that already had a client, as Python does it.
+pub fn client(is_forked: bool) -> reqwest::Result<Client> {
     let redirects = reqwest::redirect::Policy::custom(|attempt| {
         let was_safe = attempt.previous().last().is_some_and(|url| url.scheme() == "https");
         if was_safe && attempt.url().scheme() != "https" {
@@ -388,7 +389,11 @@ pub fn client() -> reqwest::Result<Client> {
             attempt.follow()
         }
     });
-    Client::builder()
+    let builder = Client::builder();
+    // Asking macOS for its proxy ends a forked process.
+    // shortcut: such a process uses no proxy on a Mac, remember that of the first process if someone needs it.
+    let builder = if is_forked && cfg!(target_os = "macos") { builder.no_proxy() } else { builder };
+    builder
         .user_agent(concat!("Downspout/", env!("CARGO_PKG_VERSION")))
         // With HTTP/2 all parts would share one connection, and with it one speed.
         .http1_only()

@@ -135,8 +135,8 @@ cargo test --release --test speed -- --nocapture --test-threads=1
 
 ## Connect the browser
 
-1. In Downspout open **Settings, Browsers** and choose **Connect my browsers**. The folder of the extension opens, and the address of the extensions page is copied.
-2. Paste that address, `chrome://extensions`, into the browser, turn on developer mode and drag the folder onto the page. Firefox loads it at `about:debugging`, until it is closed.
+1. In Downspout open **Settings, Browsers** and choose **Connect my browsers**. On a Mac the browser opens its page for extensions. On Windows and Linux its address, `chrome://extensions`, is copied, and you paste it into the browser.
+2. Turn on developer mode at the top right of that page, and drag the folder that Downspout shows onto it. The settings say when the extension is there. Firefox loads it at `about:debugging`, until it is closed.
 3. Download as always. Every download comes to Downspout by itself. The button of the extension turns that off and on.
 
 This is needed once. A browser only installs an extension without these steps when it comes from its store, and this one is not there yet.

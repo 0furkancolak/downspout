@@ -1,5 +1,11 @@
 # Changes
 
+## Not released yet
+
+- On a Mac, one click opens the page for extensions in the browser, and the settings say when the extension is there
+- The sound of a YouTube video is always AAC when there is one, because many players are silent with the newer kinds
+- The library no longer ends a forked process on a Mac, and such a process uses no proxy there
+
 ## 0.1.0
 
 The first version.

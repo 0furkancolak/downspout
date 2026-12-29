@@ -135,8 +135,8 @@ cargo test --release --test speed -- --nocapture --test-threads=1
 
 ## Tarayıcıyı bağlama
 
-1. Downspout'ta **Ayarlar, Tarayıcılar** sayfasını açıp **Tarayıcılarımı bağla** düğmesine basın. Eklentinin klasörü açılır, eklentiler sayfasının adresi kopyalanır.
-2. Kopyalanan `chrome://extensions` adresini tarayıcıya yapıştırın, geliştirici modunu açın ve klasörü sayfaya sürükleyin. Firefox eklentiyi `about:debugging` sayfasından, kapanana kadar yükler.
+1. Downspout'ta **Ayarlar, Tarayıcılar** sayfasını açıp **Tarayıcılarımı bağla** düğmesine basın. Mac'te tarayıcının eklentiler sayfası kendiliğinden açılır. Windows ve Linux'ta sayfanın adresi (`chrome://extensions`) kopyalanır, tarayıcıya siz yapıştırırsınız.
+2. Sayfanın sağ üstünden geliştirici modunu açın, Downspout'un gösterdiği klasörü sayfaya sürükleyin. Eklenti bağlanınca ayarlar bunu söyler. Firefox eklentiyi `about:debugging` sayfasından, kapanana kadar yükler.
 3. Her zamanki gibi indirin. Her indirme kendiliğinden Downspout'a gelir. Eklentinin düğmesi bunu açıp kapatır.
 
 Bu yalnızca bir kez gerekir. Tarayıcı bir eklentiyi bu adımlar olmadan yalnızca kendi mağazasından kurar, bu eklenti henüz orada değil.
