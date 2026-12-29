@@ -90,46 +90,9 @@ downspout get --background https://download.blender.org/release/Blender4.5/blend
     https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz \
     https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip > /dev/null
 sleep 3
-click 400 140
-take try-slow-click
-xdotool mousemove --window "$window" 800 272 mousedown 1 sleep 0.1 mouseup 1
-sleep 1
-take try-held
-keys Down
-take try-key
-click 400 180
-take try-after-key
+# The folder of the extension opened above the window.
+import -window root "$pictures/screen.png"
+xdotool windowraise "$window"
+click 400 95
+sleep 5
 take "window-$language"
-
-# A row takes a click, in a new window and after a form was open.
-export DOWNSPOUT_DATA_DIR="$HOME/data-2"
-mkdir "$DOWNSPOUT_DATA_DIR"
-echo "{\"folder\":\"$HOME/Downloads\"}" > "$DOWNSPOUT_DATA_DIR/settings.json"
-downspout > "$pictures/downspout-2.log" 2>&1 &
-sleep 8
-downspout get --background http://127.0.0.1:8000/index.html http://127.0.0.1:8000/0.m3u8 http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null
-sleep 2
-window=$(xdotool search --onlyvisible --class downspout | sort -n | tail -1)
-xdotool search --onlyvisible --class downspout
-xdotool windowraise "$window" windowfocus "$window"
-take row-0
-click 400 140
-take row-1
-click 60 104
-take row-2
-click 60 56
-keys ctrl+n
-keys Escape
-click 400 180
-take row-3
-click 195 701
-take row-4
-keys Escape
-click 400 140
-take row-5
-click 60 56
-downspout remove $(downspout list | awk '{print $1}') > /dev/null
-downspout get --background http://127.0.0.1:8000/index.html http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null
-sleep 2
-click 400 140
-take row-6
