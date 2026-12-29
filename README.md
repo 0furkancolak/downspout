@@ -40,19 +40,29 @@ There is no account, no advertising and no tracking. Downspout only talks to the
 
 ### Beside Internet Download Manager
 
-Version 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns. The way Downspout shares a file has become faster since, and this comparison was not repeated yet:
+Internet Download Manager 6.43 with its own default settings and the others, on a Windows Server 2022 machine of GitHub, taking turns. Each number is the time from the start of the program until the file is there, the middle one of five runs for the first two files and of three for the others:
 
-| | Downspout, automatic | Internet Download Manager | |
+| File | Downspout | IDM | aria2, 16 connections | hf_transfer | curl, 1 connection | Times as fast as IDM |
+| --- | --- | --- | --- | --- | --- | --- |
+| pythonhosted.org, 16 MB | 0.23 s | 0.51 s | 0.58 s | 0.24 s | 0.18 s | 2.2 |
+| dl.google.com, 78 MB | 0.40 s | 0.85 s | 2.06 s | 0.78 s | 0.40 s | 2.1 |
+| cloud-images.ubuntu.com, 608 MB | 3.00 s | 7.89 s | 13.3 s | 6.39 s | 5.54 s | 2.6 |
+| github.com, 1.07 GB | 1.74 s | 4.29 s | 30.9 s | 8.73 s | 2.95 s | 2.5 |
+| releases.ubuntu.com, 4.08 GB | 7.42 s | 33.4 s | 103.7 s | 52.9 s | not measured | 4.5 |
+
+For small files one connection is just as fast, or a little faster. aria2 was much slower on Windows than on Linux, so judge it by the next table.
+
+When a file is there, the system still writes what it holds in memory. By this stricter measure the difference is smaller:
+
+| Until the last byte is on the disk | Downspout | IDM | |
 | --- | --- | --- | --- |
-| 4.08 GB, each round | 265, 358 and 444 MB/s | 82, 76 and 72 MB/s | |
-| 4.08 GB, average speed | 356 MB/s | 77 MB/s | 4.6 times |
-| 4.08 GB, file is there after | 12 s | 53 s | 4.4 times |
-| 4.08 GB, last byte is on the disk after | 28 s | 61 s | 2.1 times |
-| 608 MB, each round | 203, 188 and 207 MB/s | 74, 92 and 90 MB/s | |
-| 608 MB, average speed | 199 MB/s | 85 MB/s | 2.3 times |
-| 608 MB, last byte is on the disk after | 6 s | 11 s | 1.8 times |
+| 16 MB | 0.53 s | 0.86 s | 1.6 times |
+| 78 MB | 1.22 s | 1.77 s | 1.5 times |
+| 608 MB | 7.65 s | 12.97 s | 1.7 times |
+| 1.07 GB | 10.0 s | 12.8 s | 1.3 times |
+| 4.08 GB | 35.7 s | 59.1 s | 1.7 times |
 
-A file is there when a program can use it. The system then still writes what it holds in memory, so the time until the last byte is on the disk is the stricter one. All this says little about a slow home line, where the line itself decides.
+All this says little about a slow home line, where the line itself decides.
 
 ### Beside aria2 and curl
 

@@ -40,19 +40,29 @@ Hesap, reklam ve izleme yoktur. Downspout yalnızca indirdiğiniz sunucularla ve
 
 ### Internet Download Manager ile
 
-6.43 sürümü, kendi varsayılan ayarlarıyla, kiralık bir Windows Server 2022 makinesinde, sırayla üçer ölçüm. Downspout o günden beri dosyayı daha hızlı paylaştırıyor, bu karşılaştırma henüz yinelenmedi:
+Kendi varsayılan ayarlarındaki Internet Download Manager 6.43 ve diğer programlar, GitHub'ın bir Windows Server 2022 makinesinde sırayla çalıştı. Her sayı, programın başlamasından dosyanın hazır olmasına kadar geçen sürenin ortancasıdır: ilk iki dosyada beş, diğerlerinde üç ölçüm.
 
-| | Downspout, otomatik | Internet Download Manager | |
+| Dosya | Downspout | IDM | aria2, 16 bağlantı | hf_transfer | curl, tek bağlantı | IDM'nin kaç katı hızlı |
+| --- | --- | --- | --- | --- | --- | --- |
+| pythonhosted.org, 16 MB | 0,23 sn | 0,51 sn | 0,58 sn | 0,24 sn | 0,18 sn | 2,2 |
+| dl.google.com, 78 MB | 0,40 sn | 0,85 sn | 2,06 sn | 0,78 sn | 0,40 sn | 2,1 |
+| cloud-images.ubuntu.com, 608 MB | 3,00 sn | 7,89 sn | 13,3 sn | 6,39 sn | 5,54 sn | 2,6 |
+| github.com, 1,07 GB | 1,74 sn | 4,29 sn | 30,9 sn | 8,73 sn | 2,95 sn | 2,5 |
+| releases.ubuntu.com, 4,08 GB | 7,42 sn | 33,4 sn | 103,7 sn | 52,9 sn | ölçülmedi | 4,5 |
+
+Küçük dosyalarda tek bağlantı da aynı hızda ya da biraz daha hızlıdır. aria2 Windows'ta Linux'takinden çok daha yavaş çıktı, bu yüzden onu aşağıdaki tabloyla değerlendirin.
+
+Dosya hazır olduğunda sistem, bellekte tuttuğunu hâlâ diske yazar. Bu daha katı ölçüde fark küçülür:
+
+| Son bayt diske yazılana kadar | Downspout | IDM | |
 | --- | --- | --- | --- |
-| 4,08 GB, her ölçüm | 265, 358 ve 444 MB/s | 82, 76 ve 72 MB/s | |
-| 4,08 GB, ortalama hız | 356 MB/s | 77 MB/s | 4,6 kat |
-| 4,08 GB, dosya hazır | 12 sn | 53 sn | 4,4 kat |
-| 4,08 GB, son bayt diskte | 28 sn | 61 sn | 2,1 kat |
-| 608 MB, her ölçüm | 203, 188 ve 207 MB/s | 74, 92 ve 90 MB/s | |
-| 608 MB, ortalama hız | 199 MB/s | 85 MB/s | 2,3 kat |
-| 608 MB, son bayt diskte | 6 sn | 11 sn | 1,8 kat |
+| 16 MB | 0,53 sn | 0,86 sn | 1,6 kat |
+| 78 MB | 1,22 sn | 1,77 sn | 1,5 kat |
+| 608 MB | 7,65 sn | 12,97 sn | 1,7 kat |
+| 1,07 GB | 10,0 sn | 12,8 sn | 1,3 kat |
+| 4,08 GB | 35,7 sn | 59,1 sn | 1,7 kat |
 
-Dosya, bir program onu açabildiğinde hazırdır. Sistem bundan sonra belleğindekini diske yazmayı sürdürür, bu yüzden son baytın diske inme süresi daha katı ölçüttür. Hızı hattın belirlediği yavaş bir ev bağlantısı için bunlar pek bir şey söylemez.
+Bunların hiçbiri yavaş bir ev bağlantısı için pek bir şey söylemez, orada hızı hattın kendisi belirler.
 
 ### aria2 ve curl ile
 
