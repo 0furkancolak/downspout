@@ -300,7 +300,7 @@ impl Render for AddForm {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::is_for_downspout;
 
     #[test]
     fn only_what_can_be_downloaded_is_taken_from_the_clipboard() {
