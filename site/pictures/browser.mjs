@@ -19,7 +19,10 @@ const tab = await worker.evaluate(async () => (await chrome.tabs.query({ url: "h
 const popup = await browser.newPage();
 await popup.goto(`chrome-extension://${new URL(worker.url()).host}/popup.html?tab=${tab}`);
 await popup.locator("#qualities button").nth(3).waitFor({ timeout: 30000 }).catch((error) => console.error(error.message));
-await popup.screenshot({ path: picture });
+await popup.locator("#files input").nth(1).check();
+await popup.locator("#files input").nth(2).check();
+await popup.mouse.move(0, 0);
+await popup.locator("body").screenshot({ path: picture });
 console.log(await popup.locator("body").innerText());
 await page.click("#file");
 await page.waitForTimeout(6000);

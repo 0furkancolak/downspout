@@ -8,12 +8,17 @@ mkdir -p "$2"
 pictures=$(cd "$2" && pwd)
 npm_folder=$(dirname "$pictures")
 export PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright"
-HOME=$(mktemp -d)
+HOME=/home/you
+sudo install -d -o "$USER" "$HOME"
 export HOME DISPLAY=:97 DOWNSPOUT_DATA_DIR="$HOME/data" LANGUAGE="$language"
 # OpenGL, as in packaging/try-installers.sh.
 export VK_ICD_FILENAMES=/nowhere GPUI_X11_SCALE_FACTOR=2
-mkdir -p "$HOME/Downloads" "$HOME/.config/chromium" "$DOWNSPOUT_DATA_DIR" "$HOME/page"
-echo "{\"language\":\"$language\",\"folder\":\"$HOME/Downloads\",\"shows_more\":true}" > "$DOWNSPOUT_DATA_DIR/settings.json"
+mkdir -p "$HOME/Downloads" "$HOME/.config/chromium" "$DOWNSPOUT_DATA_DIR" "$HOME/page" "$HOME/.config/fontconfig"
+cat > "$HOME/.config/fontconfig/fonts.conf" <<'XML'
+<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>
+<alias binding="strong"><family>system-ui</family><prefer><family>Noto Sans</family></prefer></alias></fontconfig>
+XML
+echo "{\"language\":\"$language\",\"folder\":\"$HOME/Downloads\",\"tenths_of_megabyte\":250,\"shows_more\":true}" > "$DOWNSPOUT_DATA_DIR/settings.json"
 
 Xvfb "$DISPLAY" -screen 0 2560x1700x24 > /dev/null 2>&1 &
 sleep 2
@@ -32,7 +37,8 @@ fi
 window=${window%%$'\n'*}
 xdotool getwindowgeometry "$window"
 
-take() { import -window "$window" "$pictures/$1.png"; }
+# take <name> [<part>]
+take() { import -window "$window" ${2:+-crop "$2" +repage} "$pictures/$1.png"; }
 # Places are those of a window of 1120 to 720.
 click() { xdotool mousemove --window "$window" $(($1 * 2)) $(($2 * 2)) click 1; sleep 2; }
 keys() { xdotool windowfocus --sync "$window" key "$1"; sleep 2; }
@@ -53,7 +59,7 @@ take connect-waiting
 ls -R "$HOME/.config/chromium" || true
 # The browser that has the extension takes the click on a link, and the window has to notice both.
 (cd "$npm_folder" && cp "$here/browser.mjs" . && node browser.mjs "$language" "$DOWNSPOUT_DATA_DIR/extension" "$pictures/popup-$language.png")
-take "browsers-$language"
+take "browsers-$language" 1400x876+420+144
 keys Escape
 sleep 3
 take list-after-browser
@@ -69,7 +75,7 @@ take form-after-words
 keys Escape
 copy "https://download.blender.org/release/Blender4.5/blender-4.5.0-macos-arm64.dmg"
 keys ctrl+n
-take "add-$language"
+take "add-$language" 1120x940+560+143
 keys Escape
 
 ids=$(downspout list --json | python3 -c 'import json, sys; items = json.load(sys.stdin); print(*[item["id"] for item in (items["downloads"] if "downloads" in items else items)])')
@@ -79,13 +85,11 @@ for file in https://upload.wikimedia.org/wikipedia/commons/c/c8/Example.ogg http
     https://www.gutenberg.org/ebooks/1342.epub3.images https://download.blender.org/durian/trailer/sintel_trailer-1080p.mp4; do
     downspout get "$file" --seconds 20 > /dev/null || true
 done
-# Slow enough for a picture.
-downspout get --background https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA256SUMS > /dev/null
+# The speed limit keeps these on their way for the picture.
 downspout get --background https://download.blender.org/release/Blender4.5/blender-4.5.0-macos-arm64.dmg \
     https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz \
     https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip > /dev/null
-sleep 2
-for second in 1 2 3 4; do
-    click 660 $((40 + second * 40))
-    take "window-$second"
-done
+sleep 5
+click 660 140
+sleep 5
+take "window-$language"
