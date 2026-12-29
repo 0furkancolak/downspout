@@ -100,3 +100,24 @@ take try-key
 click 400 180
 take try-after-key
 take "window-$language"
+
+# A row takes a click, in a new window and after a form was open.
+export DOWNSPOUT_DATA_DIR="$HOME/data-2"
+mkdir "$DOWNSPOUT_DATA_DIR"
+echo "{\"folder\":\"$HOME/Downloads\"}" > "$DOWNSPOUT_DATA_DIR/settings.json"
+downspout get http://127.0.0.1:8000/page.html http://127.0.0.1:8000/index.html http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null || true
+downspout > "$pictures/downspout-2.log" 2>&1 &
+sleep 8
+window=$(xdotool search --onlyvisible --class downspout | sort -n | tail -1)
+xdotool search --onlyvisible --class downspout
+xdotool windowraise "$window" windowfocus "$window"
+take row-0
+click 400 140
+take row-1
+click 60 104
+take row-2
+click 60 56
+keys ctrl+n
+keys Escape
+click 400 180
+take row-3
