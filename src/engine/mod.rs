@@ -863,13 +863,16 @@ impl Engine {
             }
             None => {
                 self.forget_file(id);
+                let begin = Instant::now();
                 let (mut head, response) = tokio::select! {
                     () = cancel.cancelled() => return Err(Failure::Stopped),
                     opened = source.open(&self.0.client, !download.refuses_parts) => opened?,
                 };
+                let greeting = begin.elapsed();
                 head.is_resumable &= !download.refuses_parts;
                 let file = self.prepare(id, &head).map_err(|error| Failure::Final(format!("{error:#}")))?;
                 live.set(&[whole(head.size)]);
+                live.greeted(greeting);
                 live.note_answer(&response);
                 self.0.changed.send_replace(());
                 (file, Some(response), true)
@@ -893,6 +896,7 @@ impl Engine {
             validator,
             is_resumable,
             connections,
+            direct: std::sync::Mutex::default(),
         };
         // Beside the transfer, because a disk can take seconds to say that everything is written.
         let notes = async {

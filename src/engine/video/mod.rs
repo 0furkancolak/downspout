@@ -2,10 +2,11 @@
 //! loads them, and joins picture and sound into one MP4. Copy protection stays as it is: such videos are refused.
 
 mod fragments;
+pub mod helpers;
 mod join;
 mod manifest;
 mod packets;
-pub mod youtube;
+mod youtube;
 
 use std::{
     collections::HashMap,

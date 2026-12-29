@@ -4,7 +4,7 @@
 use downspout::{
     assets::DownspoutAssets,
     browser, cli,
-    engine::{Engine, parse_address},
+    engine::{Engine, parse_address, video::helpers},
     inbox::{self, Letter},
     language, platform, runtime, settings,
     view::Workspace,
@@ -41,6 +41,10 @@ fn main() -> anyhow::Result<()> {
             _ = browser::unpack_extension(&folder);
             _ = browser::connect(&folder);
         });
+    }
+    if !helpers::is_fresh() {
+        // Without a network they come at the next start, or with the first video of YouTube.
+        runtime.handle().spawn(helpers::bring());
     }
     let engine = Engine::start(data_folder.clone(), settings.rules(), runtime.handle())?;
     gpui_kit::application().with_assets(DownspoutAssets).run(move |cx| {

@@ -1,85 +1,23 @@
 //! YouTube has no list that others could read, and it changes how its player gets the pieces again and again. yt-dlp
-//! follows that. It is a program of its own that the person installs, and it only says where the files are: loading
-//! and joining them is done here, as for every other page.
+//! follows that. It only says where the files are: loading and joining them is done here, as for every other page.
 
-use std::{path::PathBuf, process::Stdio, time::Duration};
+use std::{
+    process::{Output, Stdio},
+    time::Duration,
+};
 
 use anyhow::{Context as _, Result, bail, ensure};
 use serde_json::Value;
 use tokio::process::Command;
 use url::Url;
 
-use super::manifest::{self, LIVE, Manifest, PROTECTED, Picture, Place};
-use crate::platform;
-
-pub const MISSING: &str = "YouTube needs the free program yt-dlp. Install it in Settings, Videos.";
+use super::{
+    helpers,
+    manifest::{self, LIVE, Manifest, PROTECTED, Picture, Place},
+};
 
 /// It runs a script of the page first, which takes a while.
 const LONGEST_LOOK: Duration = Duration::from_secs(90);
-
-/// What somebody without the button types into a terminal. The same brings a new version.
-pub const BY_HAND: &str = if cfg!(windows) {
-    "winget install --id yt-dlp.yt-dlp --exact"
-} else if cfg!(target_os = "macos") {
-    "brew install yt-dlp deno"
-} else {
-    "pipx install \"yt-dlp[default]\""
-};
-
-/// Where such programs are when the window was not started from a terminal, which knows more places.
-fn folders() -> Vec<PathBuf> {
-    let mut folders: Vec<PathBuf> =
-        std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
-    let home = platform::home();
-    if cfg!(windows) {
-        folders.extend([home.join(r"AppData\Local\Microsoft\WinGet\Links"), home.join(r"scoop\shims")]);
-    } else {
-        folders.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-        folders.extend([home.join(".local/bin"), home.join(".deno/bin")]);
-    }
-    // A folder such as "." would be wherever the browser was started.
-    folders.retain(|folder| folder.is_absolute());
-    folders
-}
-
-pub fn find(program: &str) -> Option<PathBuf> {
-    let name = format!("{program}{}", std::env::consts::EXE_SUFFIX);
-    folders().into_iter().map(|folder| folder.join(&name)).find(|file| file.is_file())
-}
-
-/// The program of the system that installs others. Linux has too many, and most ask for a password.
-pub fn installer() -> Option<PathBuf> {
-    match std::env::consts::OS {
-        "windows" => find("winget").or_else(|| {
-            let file = platform::home().join(r"AppData\Local\Microsoft\WindowsApps\winget.exe");
-            // It is an alias, which does not count as a file.
-            std::fs::symlink_metadata(&file).is_ok().then_some(file)
-        }),
-        "macos" => find("brew"),
-        _ => None,
-    }
-}
-
-/// Lets the system install yt-dlp or a newer one, and with it Deno, which runs the script of the page.
-pub fn install() -> Result<()> {
-    let program = installer().context("This computer has nothing that could install it")?;
-    let mut command = std::process::Command::new(program);
-    command.args(BY_HAND.split(' ').skip(1)).stdin(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        command
-            .args(["--accept-source-agreements", "--accept-package-agreements"])
-            .creation_flags(0x0800_0000);
-    }
-    let output = command.output().context("Could not start the installation")?;
-    // winget also fails when everything is there and new.
-    if find("yt-dlp").is_none() {
-        let said = if output.stderr.is_empty() { &output.stdout } else { &output.stderr };
-        bail!("The installation did not work: {}", complaint(said));
-    }
-    Ok(())
-}
 
 /// The last thing it complained about, without its own marks.
 fn complaint(said: &[u8]) -> String {
@@ -93,19 +31,16 @@ fn complaint(said: &[u8]) -> String {
 
 /// What there is, and the title. It gets the address and nothing about the person.
 pub async fn look(url: &Url) -> Result<(Manifest, Option<String>)> {
-    let mut command = Command::new(find("yt-dlp").context(MISSING)?);
-    // It looks for something that runs JavaScript in there.
-    command.env("PATH", std::env::join_paths(folders())?);
-    command.args(["--ignore-config", "--no-warnings", "--encoding", "utf-8", "--no-cache-dir"]);
-    command.args(["--dump-single-json", "--no-playlist", "--playlist-items", "1", "--", url.as_str()]);
-    command.stdin(Stdio::null()).kill_on_drop(true);
-    #[cfg(windows)]
-    command.creation_flags(0x0800_0000);
-    let output = tokio::time::timeout(LONGEST_LOOK, command.output()).await;
-    let output = output.context("YouTube did not say in time which video it has")?;
-    let output = output.context("Could not start yt-dlp")?;
+    if helpers::find("yt-dlp").is_none() {
+        helpers::bring().await?;
+    }
+    let mut output = ask(url).await?;
+    // Often YouTube has changed something, and a newer one knows that already.
+    if !output.status.success() && !helpers::is_fresh() && helpers::bring().await.unwrap_or(false) {
+        output = ask(url).await?;
+    }
     if !output.status.success() {
-        bail!("YouTube gave no video. A newer yt-dlp often helps. It says: {}", complaint(&output.stderr));
+        bail!("YouTube gave no video. It says: {}", complaint(&output.stderr));
     }
     let mut about: Value =
         serde_json::from_slice(&output.stdout).context("The answer of yt-dlp could not be read")?;
@@ -114,6 +49,19 @@ pub async fn look(url: &Url) -> Result<(Manifest, Option<String>)> {
         about = first.take();
     }
     read(&about)
+}
+
+async fn ask(url: &Url) -> Result<Output> {
+    let mut command = Command::new(helpers::find("yt-dlp").context("Could not start yt-dlp")?);
+    // It looks for Deno in there.
+    command.env("PATH", std::env::join_paths(helpers::folders())?);
+    command.args(["--ignore-config", "--no-warnings", "--encoding", "utf-8", "--no-cache-dir"]);
+    command.args(["--dump-single-json", "--no-playlist", "--playlist-items", "1", "--", url.as_str()]);
+    command.stdin(Stdio::null()).kill_on_drop(true);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let output = tokio::time::timeout(LONGEST_LOOK, command.output()).await;
+    output.context("YouTube did not say in time which video it has")?.context("Could not start yt-dlp")
 }
 
 fn read(about: &Value) -> Result<(Manifest, Option<String>)> {
@@ -155,7 +103,7 @@ fn read(about: &Value) -> Result<(Manifest, Option<String>)> {
     let pictures = manifest::choose(pictures.collect());
     if pictures.is_empty() && sound.is_none() {
         ensure!(formats.iter().any(|format| is_open(&format)), PROTECTED);
-        bail!("YouTube gave no file for this video. A newer yt-dlp often helps.");
+        bail!("YouTube gave no file for this video");
     }
     // The addresses only work for whoever seems to be the one that asked for them.
     let of = sound.as_ref().map(|(_, _, format)| *format).or(formats.last());

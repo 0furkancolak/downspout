@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     browser,
-    engine::{Engine, video::youtube},
+    engine::{Engine, video::helpers},
     format,
     language::{self, LANGUAGES, say, t, tf},
     platform, runtime,
@@ -61,22 +61,15 @@ struct SettingsView {
     page: Page,
     /// What connecting the browsers gave.
     connected: Option<Result<Vec<&'static str>, String>>,
-    helpers: Helpers,
-    is_installing: bool,
-    install_error: Option<String>,
+    helpers: [bool; 2],
+    is_looking: bool,
+    /// What looking for new versions gave.
+    looked: Option<Result<bool, String>>,
 }
 
-/// The programs that YouTube needs. Looked for when the settings open, and not each time they are drawn.
-struct Helpers {
-    found: [(&'static str, bool); 2],
-    can_install: bool,
-}
-
-impl Helpers {
-    fn look() -> Self {
-        let found = ["yt-dlp", "deno"].map(|program| (program, youtube::find(program).is_some()));
-        Self { found, can_install: youtube::installer().is_some() }
-    }
+/// Whether the programs for YouTube are there. Looked for when the settings open, and not each time they are drawn.
+fn look_for_helpers() -> [bool; 2] {
+    helpers::NAMES.map(|name| helpers::find(name).is_some())
 }
 
 pub fn open_settings(window: &mut Window, cx: &mut App) {
@@ -99,9 +92,9 @@ fn open_page(page: Page, window: &mut Window, cx: &mut App) {
     let view = cx.new(|_| SettingsView {
         page,
         connected: None,
-        helpers: Helpers::look(),
-        is_installing: false,
-        install_error: None,
+        helpers: look_for_helpers(),
+        is_looking: false,
+        looked: None,
     });
     window.open_dialog(cx, move |dialog, _, _| dialog.title(t("Settings")).w(px(700.)).child(view.clone()));
 }
@@ -130,16 +123,16 @@ impl SettingsView {
         .detach();
     }
 
-    fn install_helpers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.is_installing, self.install_error) = (true, None);
+    fn renew_helpers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.is_looking, self.looked) = (true, None);
         cx.notify();
-        let work = runtime::spawn_blocking(cx, youtube::install);
+        let handle = cx.global::<runtime::Runtime>().handle();
+        let work = runtime::spawn_blocking(cx, move || handle.block_on(helpers::bring()));
         cx.spawn_in(window, async move |view, cx| {
-            let result = work.await;
+            let looked = work.await.map_err(|error| format!("{error:#}"));
             _ = view.update(cx, |view, cx| {
-                view.is_installing = false;
-                view.install_error = result.err().map(|error| format!("{error:#}"));
-                view.helpers = Helpers::look();
+                (view.is_looking, view.looked) = (false, Some(looked));
+                view.helpers = look_for_helpers();
                 cx.notify();
             });
         })
@@ -148,11 +141,8 @@ impl SettingsView {
 
     fn render_videos(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let muted = cx.theme().muted_foreground;
-        let is_whole = self.helpers.found.iter().all(|(_, is_there)| *is_there);
-        let does = ["yt-dlp", "deno"]
-            .into_iter()
-            .zip([t("Finds the files of a video on YouTube"), t("Runs the script of YouTube for it")]);
-        let rows = does.zip(self.helpers.found).map(|((name, does), (_, is_there))| {
+        let does = [t("Finds the files of a video on YouTube"), t("Runs the script of YouTube for it")];
+        let rows = helpers::NAMES.into_iter().zip(does).zip(self.helpers).map(|((name, does), is_there)| {
             h_flex()
                 .gap_3()
                 .text_sm()
@@ -160,40 +150,27 @@ impl SettingsView {
                 .child(div().flex_1().min_w_0().text_color(muted).child(does))
                 .child(if is_there { t("Found") } else { t("Missing") })
         });
-        let install = Button::new("install-helpers")
-            .primary()
+        let renew = Button::new("renew-helpers")
+            .outline()
             .small()
-            .loading(self.is_installing)
-            .label(if self.is_installing {
-                t("Installing…")
-            } else {
-                if is_whole { t("Look for a newer version") } else { t("Install what is missing") }
-            })
-            .on_click(cx.listener(|view, _, window, cx| view.install_helpers(window, cx)));
-        let copy =
-            Button::new("copy-command").outline().small().label(t("Copy the command")).on_click(
-                |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(youtube::BY_HAND.into())),
-            );
-        let error = self
-            .install_error
-            .as_ref()
-            .map(|error| div().text_sm().text_color(cx.theme().danger).child(say(error)));
+            .loading(self.is_looking)
+            .label(t("Look for new versions"))
+            .on_click(cx.listener(|view, _, window, cx| view.renew_helpers(window, cx)));
+        let (color, text) = match &self.looked {
+            None => (muted, "".into()),
+            Some(Ok(true)) => (cx.theme().success, t("New versions are here").into()),
+            Some(Ok(false)) => (muted, t("Everything is new").into()),
+            Some(Err(error)) => (cx.theme().danger, say(error)),
+        };
         v_flex()
             .gap_4()
             .py_2()
             .pr_3()
             .child(div().text_sm().child(
-                t("Downspout loads videos by itself. Only YouTube needs help: it changes how its videos are found again and again, and the free program yt-dlp follows that."),
+                t("Downspout loads videos by itself. Only YouTube needs help from two free programs of others. Downspout brings them from their makers and keeps them new."),
             ))
             .children(rows)
-            .child(
-                    h_flex()
-                        .gap_2()
-                        .when(self.helpers.can_install, |buttons| buttons.child(install))
-                        .child(copy),
-                )
-            .child(div().text_xs().text_color(muted).child(youtube::BY_HAND))
-            .children(error)
+            .child(h_flex().gap_3().child(renew).child(div().flex_1().min_w_0().text_sm().text_color(color).child(text)))
             .child(div().text_xs().text_color(muted).child(
                 t("Load only what you may: your own videos, free ones, or those whose owner and page allow it. The terms of YouTube forbid downloads that it does not offer itself."),
             ))

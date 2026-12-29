@@ -28,27 +28,13 @@ English | [Türkçe](README.tr.md)
 - **Works from the command line.** Scripts and AI assistants can download with it, also on a computer without a screen. [How](#command-line).
 - **Adds many at once.** Paste any text with addresses in it. `part[01-12].rar` stands for twelve files.
 
-There is no account, no advertising and no tracking. Downspout only talks to the servers that you download from.
+There is no account, no advertising and no tracking. Downspout only talks to the servers that you download from, and to GitHub for the two programs that YouTube needs.
 
 ## How fast is it
 
-### Files
-
-From public servers on a data centre line, three runs each, taking turns, from the start of the program to its end. The numbers are averages in MB/s:
-
-| File | Downspout, automatic | aria2, 16 connections | curl, 1 connection |
-| --- | --- | --- | --- |
-| releases.ubuntu.com, 4.08 GB | 476 | 500 | 67 |
-| repo.anaconda.com, 1.1 GB | 240 | 452 | 107 |
-| cloud-images.ubuntu.com, 608 MB | 167 | 156 | 22 |
-| nodejs.org, 32 MB | 41 | 39 | 56 |
-| dl.google.com, 31 MB | 34 | 30 | 58 |
-
-Large files come 2 to 8 times as fast as with one connection. Beside aria2, another good program that uses many, it depends on the server: two are about even, one is much faster with aria2. A small file from a fast server is there first with one connection.
-
 ### Beside Internet Download Manager
 
-Version 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns:
+Version 6.43 with its own default settings, on a rented Windows Server 2022 machine, three rounds each, taking turns. The way Downspout shares a file has become faster since, and this comparison was not repeated yet:
 
 | | Downspout, automatic | Internet Download Manager | |
 | --- | --- | --- | --- |
@@ -62,14 +48,29 @@ Version 6.43 with its own default settings, on a rented Windows Server 2022 mach
 
 A file is there when a program can use it. The system then still writes what it holds in memory, so the time until the last byte is on the disk is the stricter one. All this says little about a slow home line, where the line itself decides.
 
+### Beside aria2 and curl
+
+From public servers on a data centre line, from the start of the program to its end. Each number is the middle one of five runs, or of three for the largest file. Downspout and aria2 took turns:
+
+| File | Downspout, automatic | aria2, 16 connections | curl, 1 connection | Times as fast as aria2 |
+| --- | --- | --- | --- | --- |
+| releases.ubuntu.com, 4.08 GB | 8.1 s | 8.2 s | 44.0 s | 1.0 |
+| repo.anaconda.com, 1.1 GB | 1.70 s | 2.35 s | 11.9 s | 1.4 |
+| github.com, 1.07 GB | 1.90 s | 2.61 s | 11.1 s | 1.4 |
+| cloud-images.ubuntu.com, 608 MB | 2.66 s | 3.42 s | 28.0 s | 1.3 |
+| nodejs.org, 32 MB | 0.55 s | 0.84 s | 0.57 s | 1.5 |
+| dl.google.com, 31 MB | 0.55 s | 1.04 s | 0.50 s | 1.9 |
+
+The largest file came with 505 MB/s, and with 93 MB/s over one connection. There Downspout and aria2 are about even, because the line has no more to give. A small file from a fast server is there just as soon with one connection.
+
 ### Videos in pieces
 
 The best quality, picture and sound joined into one MP4, three runs each, taking turns. The other program is yt-dlp with ffmpeg:
 
 | Video | Downspout | yt-dlp, 16 pieces at once | yt-dlp, as it comes |
 | --- | --- | --- | --- |
-| HLS, 108 MB | 2.4 s | 5.3 s | 31.9 s |
-| DASH in whole files, 1.69 GB | 5.7 s | 19.4 s | 23.5 s |
+| HLS, 108 MB | 2.3 s | 5.3 s | 28.9 s |
+| DASH in whole files, 1.69 GB | 5.6 s | 18.9 s | 19.4 s |
 
 ### Many connections or one
 
@@ -99,13 +100,13 @@ A browser does not let an extension replace its downloads page. So the extension
 
 ## Videos
 
-Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that, except for YouTube.
+Many pages play a video in hundreds of small pieces, and there is no file to load. Downspout reads the list of the pieces itself (HLS and DASH), loads them over many connections, and joins picture and sound into one MP4 without encoding anything anew. It needs no other program for that.
 
 Play the video, press the button of the extension and choose a quality, or only the sound. Or paste the address of the list (`.m3u8` or `.mpd`) into Downspout.
 
 Load only what you may: your own videos, free ones, or those whose owner and page allow it.
 
-YouTube has no such list, and it changes again and again how its videos are found. The free program [yt-dlp](https://github.com/yt-dlp/yt-dlp) of others follows that. It does not come with Downspout: **Settings, Videos** installs it with winget or Homebrew, or gives you the command. It only finds the files, and Downspout loads and joins them. When YouTube stops working, install a newer yt-dlp. The terms of YouTube forbid downloads that it does not offer itself.
+YouTube has no such list, and it changes again and again how its videos are found. The free program [yt-dlp](https://github.com/yt-dlp/yt-dlp) follows that, and [Deno](https://deno.com) runs the script of the page for it. You install nothing: Downspout loads both from their makers when it starts for the first time, about 85 MB, checks them, and looks for new versions once a day. They only find the files, and Downspout loads and joins them. The terms of YouTube forbid downloads that it does not offer itself.
 
 Copy protection, streams that are still running, and videos made of several sections do not work. H.264, H.265, AV1 and AAC in MP4 pieces work, and H.264 with AAC in older ones. Anything else in older pieces becomes a `.ts` file.
 

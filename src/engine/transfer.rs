@@ -48,7 +48,11 @@ const TRIES_BESIDE_OTHERS: u32 = 2;
 /// Without a chosen number a download begins with one connection for so many bytes, up to this many of them, and gets
 /// more for as long as that makes it faster.
 const BYTES_FOR_ONE: u64 = 4 * 1024 * 1024;
-const MOST_AT_FIRST: u64 = 16;
+const MOST_AT_FIRST: usize = 16;
+
+/// Whoever is so far away gets all at once. There the distance limits what one connection brings, and finding out that
+/// more help would take most of the download.
+const FAR: Duration = Duration::from_millis(100);
 
 /// Many servers shut out whoever opens more.
 pub const MOST_CONNECTIONS: usize = 32;
@@ -72,10 +76,15 @@ const LAME: f64 = 8.;
 const REPLACEMENTS: u32 = 3;
 
 /// A connection asks for as much as it brings in this time. When it has read all it asked for, it can ask again
-/// without a new greeting and without getting up to speed again. Shorter ones would wait for answers too often.
+/// without a new greeting and without getting up to speed again.
 const PIECE: Duration = Duration::from_secs(3);
 const SMALLEST_PIECE: u64 = 4 * 1024 * 1024;
-const LARGEST_PIECE: u64 = 64 * 1024 * 1024;
+const LARGEST_PIECE: u64 = 256 * 1024 * 1024;
+/// The least at first, when nobody knows yet how much a connection brings.
+const FIRST_PIECE: u64 = 64 * 1024 * 1024;
+
+/// It brings nothing between a question and its answer. A piece takes at least so many times as long as that.
+const ANSWERS_FOR_A_PIECE: f64 = 10.;
 
 /// After this silence a connection without work takes over what another one waits for. Twice as long each time, so that
 /// a server that always takes long is not asked for ever.
@@ -85,12 +94,54 @@ const TAKEOVER: Duration = Duration::from_millis(700);
 /// takes until it has its speed.
 const ANSWERS_TO_START: f64 = 8.;
 
-/// An answer that is there sooner is left alone. Whoever takes a part of it has to ask first, and the connection that
-/// brings it has to be closed.
-const WORTH_CUTTING: Duration = Duration::from_millis(400);
+/// Who looks for work. What a server already sends is only taken from its connection when that brings the end closer,
+/// and that depends on how long the new one needs to begin.
+#[derive(Clone, Copy)]
+enum Taker {
+    /// Shares the file before anybody has asked for something.
+    First,
+    /// Has an open connection, so it only needs an answer.
+    Warm,
+    /// Has to make a new one first.
+    Cold,
+    /// One more, to find out whether that helps.
+    Extra,
+}
 
-/// How often a connection without work looks for some, and one that hears nothing whether its work was taken.
+/// What a worker knows about its connection.
+#[derive(Clone, Copy, Default)]
+struct Link {
+    /// Bytes in a second for its last question.
+    speed: f64,
+    /// It read all it asked for, so the connection is still there.
+    is_open: bool,
+}
+
+/// A new connection greets the server first, and that takes so many times what an answer alone takes, with the answer.
+const GREETING: u32 = 3;
+
+impl Taker {
+    /// Seconds until it brings something, when an answer takes so long.
+    fn start(self, answer: f64) -> f64 {
+        answer * if matches!(self, Self::Warm) { 1. } else { ANSWERS_TO_START }
+    }
+
+    /// An answer that is there sooner is left alone.
+    fn least(self, answer: f64) -> Duration {
+        let least = match self {
+            Self::Warm => 0.15,
+            Self::First | Self::Cold => 0.4,
+            Self::Extra => 2.,
+        };
+        Duration::from_secs_f64(f64::max(self.start(answer) * 2.5, least))
+    }
+}
+
+/// How often one that hears nothing looks whether its work was taken.
 const LOOK: Duration = Duration::from_millis(100);
+
+/// How often a connection without work looks for some.
+const IDLE: Duration = Duration::from_millis(20);
 
 /// The end of a file whose size the server does not say.
 const UNKNOWN_END: u64 = u64::MAX;
@@ -138,6 +189,15 @@ pub struct Source {
 }
 
 impl Source {
+    /// Where all redirects led to. What only this person may know stays with the server that it is for.
+    fn at(&self, url: Url) -> Self {
+        let is_same = url.origin() == self.url.origin();
+        let user_agent = self.secrets.user_agent.clone();
+        let secrets =
+            if is_same { self.secrets.clone() } else { Secrets { user_agent, ..Secrets::default() } };
+        Self { url, page: self.page.clone(), secrets }
+    }
+
     pub(super) fn request(&self, client: &Client) -> RequestBuilder {
         // A packed answer would have another length than the file.
         let mut request = client.get(self.url.clone()).header(ACCEPT_ENCODING, "identity");
@@ -156,11 +216,10 @@ impl Source {
         request
     }
 
-    /// Asks for the first piece, which shows whether the server sends parts. One that does not sends everything.
+    /// Asks for everything as a part, which shows whether the server sends parts.
     pub async fn open(&self, client: &Client, wants_parts: bool) -> Result<(Head, Response), Failure> {
         if wants_parts {
-            let range = format!("bytes=0-{}", SMALLEST_PIECE - 1);
-            let response = send(self.request(client).header(RANGE, range)).await?;
+            let response = send(self.request(client).header(RANGE, "bytes=0-")).await?;
             let is_partial = response.status() == StatusCode::PARTIAL_CONTENT;
             // An empty file has no first byte.
             if response.status() != StatusCode::RANGE_NOT_SATISFIABLE {
@@ -327,11 +386,18 @@ impl LivePart {
         }
     }
 
-    /// How long the connection still needs at the speed it has had. None before its first byte.
-    fn time_left(&self) -> Option<Duration> {
-        let bytes = self.next - self.since.1;
-        let speed = bytes as f64 / self.since.0.elapsed().as_secs_f64().max(0.001);
-        (bytes > 0).then(|| Duration::from_secs_f64((self.saved.end - self.next) as f64 / speed.max(1.)))
+    /// Bytes in a second since the answer began.
+    fn speed(&self) -> f64 {
+        (self.next - self.since.1) as f64 / self.since.0.elapsed().as_secs_f64().max(0.001)
+    }
+
+    /// How long the connection still needs. None before its first byte. A young one is not judged by its own speed,
+    /// because it still gets faster.
+    fn time_left(&self, usual: f64, start: Duration) -> Option<Duration> {
+        let is_young = self.since.0.elapsed() < start;
+        let speed = if is_young { self.speed().max(usual) } else { self.speed() };
+        let left = (self.saved.end - self.next) as f64;
+        (self.next > self.since.1).then(|| Duration::from_secs_f64(left / speed.max(1.)))
     }
 
     fn is_busy(&self) -> bool {
@@ -387,6 +453,11 @@ impl Live {
         Story { answer, ..self.story.lock().unwrap().clone() }
     }
 
+    /// The first answer, on a new connection.
+    pub fn greeted(&self, time: Duration) {
+        self.answered(time / GREETING);
+    }
+
     pub fn note_answer(&self, response: &Response) {
         let mut story = self.story.lock().unwrap();
         story.questions += 1;
@@ -434,8 +505,7 @@ impl Live {
             next: part.next,
             end: part.saved.end,
             is_active: part.is_taken,
-            speed: ((part.next - part.since.1) as f64 / part.since.0.elapsed().as_secs_f64().max(0.001))
-                as u64,
+            speed: part.speed() as u64,
         });
         stretches.collect()
     }
@@ -453,6 +523,11 @@ impl Live {
         is_lame
     }
 
+    /// How long a new connection needs until it has its speed.
+    fn start(&self) -> Duration {
+        Duration::from_secs_f64(*self.answer.lock().unwrap() * ANSWERS_TO_START)
+    }
+
     fn answered(&self, time: Duration) {
         let mut answer = self.answer.lock().unwrap();
         let time = time.as_secs_f64();
@@ -465,7 +540,7 @@ impl Live {
 
     /// A part that nobody works on, or else the second half of the longest one, or else what a silent connection waits
     /// for.
-    fn take(&self) -> Option<usize> {
+    fn take(&self, taker: Taker) -> Option<usize> {
         let mut parts = self.parts.lock().unwrap();
         let is_waiting = |part: &LivePart| !part.is_taken && part.next < part.saved.end;
         if let Some(index) = parts.iter().position(is_waiting) {
@@ -473,13 +548,22 @@ impl Live {
             parts[index].heard = Instant::now();
             return Some(index);
         }
-        let start = Duration::from_secs_f64(*self.answer.lock().unwrap() * ANSWERS_TO_START);
+        let answer = *self.answer.lock().unwrap();
+        let start = Duration::from_secs_f64(answer * ANSWERS_TO_START);
+        let least = taker.least(answer);
+        let speeds = parts.iter().filter(|part| part.is_busy() && part.next > part.since.1);
+        let (count, sum) = speeds.fold((0, 0.), |(count, sum), part| (count + 1, sum + part.speed()));
+        let usual = sum / f64::max(f64::from(count), 1.);
+        let time_left = |part: &LivePart| part.time_left(usual, start);
         let known = |part: &&LivePart| part.saved.end != UNKNOWN_END;
         let numbered = || parts.iter().enumerate().filter(|(_, part)| known(part) && part.is_busy());
-        let middle = |part: &LivePart| part.next + (part.saved.end - part.next) / 2;
+        // The one that has it goes on while the other still waits for its answer.
+        let middle = |part: &LivePart| {
+            let left = part.saved.end - part.next;
+            part.next + (left / 2 + (part.speed() * taker.start(answer) / 2.) as u64).min(left - left / 4)
+        };
         let is_worth_it = |part: &LivePart| {
-            part.saved.end - part.next >= SMALLEST_PART
-                && part.time_left().is_some_and(|time| time >= start.max(WORTH_CUTTING))
+            part.saved.end - part.next >= SMALLEST_PART && time_left(part).is_some_and(|time| time >= least)
         };
         // What was asked for already is left alone. A small rest is not worth a connection that still has to start,
         // unless it belongs to the one that needs longest anyway.
@@ -492,13 +576,15 @@ impl Live {
             if let Some((longest, part)) = has_more.max_by_key(|(_, part)| part.saved.end - part.next) {
                 (longest, middle(part).max(part.asked), 0)
             } else if let Some((slowest, part)) =
-                numbered().filter(|(_, part)| is_worth_it(part)).max_by_key(|(_, part)| part.time_left())
+                numbered().filter(|(_, part)| is_worth_it(part)).max_by_key(|(_, part)| time_left(part))
             {
                 (slowest, middle(part), 0)
             } else {
-                let is_silent = |part: &LivePart| {
-                    part.heard.elapsed() >= start.max(TAKEOVER) * 2u32.pow(part.takeovers.min(6))
-                };
+                // Whoever has a connection is often faster than one that is still being made.
+                let patience = if matches!(taker, Taker::Warm) { TAKEOVER } else { start.max(TAKEOVER) };
+                let patience = patience.max(least);
+                let is_silent =
+                    |part: &LivePart| part.heard.elapsed() >= patience * 2u32.pow(part.takeovers.min(6));
                 let (silent, part) = numbered().find(|(_, part)| is_silent(part))?;
                 self.story.lock().unwrap().taken_over += 1;
                 (silent, part.next, part.takeovers + 1)
@@ -507,8 +593,21 @@ impl Live {
         let end = std::mem::replace(&mut from.saved.end, at);
         let mut part = LivePart::new(Part { start: at, written: at, end }, true);
         part.takeovers = takeovers;
+        if !matches!(taker, Taker::First) {
+            // It will ask in a moment. The next one must not take half of what is half already.
+            part.asked = end;
+        }
         parts.push(part);
         Some(parts.len() - 1)
+    }
+
+    /// Whether many connections still wait for their first byte.
+    fn is_starting(&self) -> bool {
+        let parts = self.parts.lock().unwrap();
+        let busy = parts.iter().filter(|part| part.is_busy());
+        let (all, silent) = busy
+            .fold((0, 0), |(all, silent), part| (all + 1, silent + usize::from(part.next == part.since.1)));
+        silent * 4 > all
     }
 
     fn is_busy(&self) -> bool {
@@ -523,15 +622,30 @@ impl Live {
         part.since = (part.heard, part.next);
     }
 
+    /// Its answer begins now. The waiting before says nothing about the speed.
+    fn begins(&self, index: usize) {
+        let part = &mut self.parts.lock().unwrap()[index];
+        part.heard = Instant::now();
+        part.since = (part.heard, part.next);
+    }
+
     /// The next piece for a connection of this speed, and the part it belongs to.
     fn ask(&self, index: usize, speed: f64) -> LivePart {
         let mut parts = self.parts.lock().unwrap();
         let known = parts.iter().filter(|part| part.saved.end != UNKNOWN_END);
         let left: u64 = known.map(|part| part.saved.end - part.next).sum();
-        let connections = parts.iter().filter(|part| part.is_taken).count().max(1) as u64;
-        // Smaller and smaller towards the end, so that all are done at about the same time.
-        let share = left / (2 * connections);
-        let piece = ((speed * PIECE.as_secs_f64()) as u64).min(share).clamp(SMALLEST_PIECE, LARGEST_PIECE);
+        let connections = parts.iter().filter(|part| part.is_taken).count().max(1);
+        // Half of what each still has to bring, so that something is left for those who are done sooner.
+        let share = left as f64 / (2 * connections) as f64;
+        let piece = match speed {
+            // Nobody knows its speed yet.
+            0. => share.max(FIRST_PIECE as f64),
+            _ => {
+                let least = *self.answer.lock().unwrap() * ANSWERS_FOR_A_PIECE;
+                (speed * PIECE.as_secs_f64()).min(share).max(speed * least)
+            }
+        };
+        let piece = (piece as u64).clamp(SMALLEST_PIECE, LARGEST_PIECE);
         let part = &mut parts[index];
         let left = part.saved.end - part.next;
         // A crumb at the end is not worth a question of its own.
@@ -539,7 +653,7 @@ impl Live {
         part.heard = Instant::now();
         part.since = (part.heard, part.next);
         let mut story = self.story.lock().unwrap();
-        story.connections = story.connections.max(connections as usize);
+        story.connections = story.connections.max(connections);
         *part
     }
 
@@ -557,7 +671,9 @@ impl Live {
 
     /// How many of the bytes that arrived still belong to this part. Its end can have moved since it was asked for.
     fn accept(&self, index: usize, bytes: usize) -> usize {
-        let part = &mut self.parts.lock().unwrap()[index];
+        let mut parts = self.parts.lock().unwrap();
+        while parts[index].next + bytes as u64 >= parts[index].saved.end && take_back(&mut parts, index) {}
+        let part = &mut parts[index];
         let accepted = (bytes as u64).min(part.saved.end - part.next);
         part.next += accepted;
         part.heard = Instant::now();
@@ -573,6 +689,20 @@ impl Live {
         let part = &mut self.parts.lock().unwrap()[index];
         part.saved.end = part.next;
     }
+}
+
+/// An answer often goes on beyond the end of its part, because the rest was given away meanwhile. When nothing of that
+/// rest has come on its new way, it is faster to go on. A small file is there before a second connection has its first
+/// byte.
+fn take_back(parts: &mut [LivePart], index: usize) -> bool {
+    let LivePart { asked, saved: Part { end, .. }, .. } = parts[index];
+    let is_untouched = |part: &LivePart| part.saved.start == end && part.next == end && part.saved.end > end;
+    let Some(rest) = parts.iter_mut().find(|part| is_untouched(part) && part.saved.end <= asked) else {
+        return false;
+    };
+    let new_end = std::mem::replace(&mut rest.saved.end, end);
+    parts[index].saved.end = new_end;
+    true
 }
 
 pub fn whole(size: Option<u64>) -> Part {
@@ -609,23 +739,32 @@ pub struct Transfer {
     pub is_resumable: bool,
     /// None finds out how many are worth it.
     pub connections: Option<usize>,
+    /// Where the redirects led to, so that not every piece has to go through them.
+    pub direct: Mutex<Option<Url>>,
 }
 
 impl Transfer {
     /// Until every byte is on the disk. `first` is the answer that already began, for the first part.
     pub async fn run(self, mut first: Option<Response>) -> Result<(), Failure> {
         let transfer = Arc::new(self);
+        if let Some(first) = &first {
+            transfer.remember(first);
+        }
         let mut wanted = match transfer.connections {
             _ if !transfer.is_resumable => 1,
             Some(connections) => connections.max(1),
-            None => (transfer.size.unwrap_or(0) / BYTES_FOR_ONE).clamp(2, MOST_AT_FIRST) as usize,
+            None => {
+                let is_far = transfer.live.story().answer >= FAR;
+                let most = if is_far { MOST_CONNECTIONS } else { MOST_AT_FIRST };
+                ((transfer.size.unwrap_or(0) / BYTES_FOR_ONE) as usize).clamp(2, most)
+            }
         };
-        let mut grows = transfer.is_resumable && transfer.connections.is_none();
+        let mut grows = transfer.is_resumable && transfer.connections.is_none() && wanted < MOST_CONNECTIONS;
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
             // All are taken before the first one asks. What it asks for is not there to take any more.
-            let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take()).collect();
+            let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take(Taker::First)).collect();
             for index in indexes {
                 // The first answer goes to the first part.
                 workers.spawn(Arc::clone(&transfer).work(index, first.take()));
@@ -639,10 +778,13 @@ impl Transfer {
                         let now = (Instant::now(), transfer.live.received());
                         let new = now.1.saturating_sub(measured.1) as f64 / (now.0 - measured.0).as_secs_f64();
                         measured = now;
+                        if transfer.live.is_starting() {
+                            continue;
+                        }
                         if new > best * WORTH_GROWING {
                             (best, flat) = (new, 0);
                             for _ in 0..wanted {
-                                let Some(index) = transfer.live.take() else { break };
+                                let Some(index) = transfer.live.take(Taker::Extra) else { break };
                                 workers.spawn(Arc::clone(&transfer).work(index, None));
                             }
                             wanted *= 2;
@@ -690,16 +832,16 @@ impl Transfer {
     }
 
     async fn work(self: Arc<Self>, mut index: usize, mut first: Option<Response>) -> Result<(), Failure> {
-        let mut speed = 0.;
+        let mut link = Link::default();
         loop {
-            let result = self.fetch(index, first.take(), &mut speed).await;
+            let result = self.fetch(index, first.take(), &mut link).await;
             self.live.release(index);
             result?;
             if !self.is_resumable {
                 return Ok(());
             }
             index = loop {
-                if let Some(next) = self.live.take() {
+                if let Some(next) = self.live.take(if link.is_open { Taker::Warm } else { Taker::Cold }) {
                     break next;
                 }
                 if !self.live.is_busy() {
@@ -707,19 +849,19 @@ impl Transfer {
                 }
                 tokio::select! {
                     () = self.cancel.cancelled() => return Err(Failure::Stopped),
-                    () = sleep(LOOK) => {}
+                    () = sleep(IDLE) => {}
                 }
             };
         }
     }
 
     /// One part, again and again until it is there.
-    async fn fetch(&self, index: usize, mut first: Option<Response>, speed: &mut f64) -> Result<(), Failure> {
+    async fn fetch(&self, index: usize, mut first: Option<Response>, link: &mut Link) -> Result<(), Failure> {
         let (mut failures, mut replacements) = (0, 0);
         loop {
             let before = self.live.part(index).saved.written;
             let can_replace = replacements < REPLACEMENTS;
-            let (text, wait) = match self.try_fetch(index, first.take(), speed, can_replace).await {
+            let (text, wait) = match self.try_fetch(index, first.take(), link, can_replace).await {
                 Ok(Ended::Done) => return Ok(()),
                 Ok(Ended::Piece) => {
                     failures = 0;
@@ -755,7 +897,7 @@ impl Transfer {
         &self,
         index: usize,
         first: Option<Response>,
-        speed: &mut f64,
+        link: &mut Link,
         can_replace: bool,
     ) -> Result<Ended, Failure> {
         let mut response = match first {
@@ -764,36 +906,61 @@ impl Transfer {
                 response
             }
             None => {
-                let part = self.live.ask(index, *speed);
+                let part = self.live.ask(index, link.speed);
                 if part.next == part.saved.end {
                     return Ok(Ended::Done);
                 }
                 tokio::select! {
                     () = self.cancel.cancelled() => return Err(Failure::Stopped),
-                    response = self.ask(part) => response?,
+                    response = self.ask(part, link.is_open) => {
+                        let response = response?;
+                        self.live.begins(index);
+                        response
+                    }
                 }
             }
         };
+        link.is_open = false;
         let mut writer = Writer::default();
         let begin = (Instant::now(), self.live.part(index).next);
         let received = self.receive(index, &mut response, &mut writer, can_replace).await;
         // Whatever ended it, what arrived is kept.
         self.write(index, &mut writer).await?;
         self.settle(index, &mut writer).await?;
-        let bytes = self.live.part(index).next - begin.1;
-        *speed = bytes as f64 / begin.0.elapsed().as_secs_f64().max(0.001);
+        let part = self.live.part(index);
+        let speed = (part.next - begin.1) as f64 / begin.0.elapsed().as_secs_f64().max(0.001);
+        *link = Link { speed, is_open: received.is_ok() && part.next == part.asked };
         received
     }
 
-    async fn ask(&self, part: LivePart) -> Result<Response, Failure> {
+    fn remember(&self, response: &Response) {
+        let url = response.url();
+        *self.direct.lock().unwrap() = (*url != self.source.url).then(|| url.clone());
+    }
+
+    async fn ask(&self, part: LivePart, is_open: bool) -> Result<Response, Failure> {
+        let direct = self.direct.lock().unwrap().clone();
+        if let Some(url) = direct {
+            if let Ok(response) = self.ask_at(&self.source.at(url), part, is_open).await {
+                return Ok(response);
+            }
+            // Such addresses often work for some minutes only. The first one leads to a new one.
+            *self.direct.lock().unwrap() = None;
+        }
+        let response = self.ask_at(&self.source, part, is_open).await?;
+        self.remember(&response);
+        Ok(response)
+    }
+
+    async fn ask_at(&self, source: &Source, part: LivePart, is_open: bool) -> Result<Response, Failure> {
         let range = format!("bytes={}-{}", part.next, part.asked - 1);
-        let mut request = self.source.request(&self.client).header(RANGE, range);
+        let mut request = source.request(&self.client).header(RANGE, range);
         if let Some(validator) = &self.validator {
             request = request.header(IF_RANGE, validator);
         }
         let begin = Instant::now();
         let response = send(request).await?;
-        self.live.answered(begin.elapsed());
+        self.live.answered(begin.elapsed() / if is_open { 1 } else { GREETING });
         self.live.note_answer(&response);
         if response.status() == StatusCode::RANGE_NOT_SATISFIABLE {
             return Err(Failure::Changed);
@@ -820,7 +987,8 @@ impl Transfer {
     ) -> Result<Ended, Failure> {
         let can_replace = can_replace && self.is_resumable;
         let (mut last_write, mut last_chunk) = (Instant::now(), Instant::now());
-        let mut watched = (Instant::now(), 0);
+        let (begin, start) = (Instant::now(), self.live.start());
+        let mut watched = (begin, 0);
         loop {
             let chunk = tokio::select! {
                 () = self.cancel.cancelled() => return Err(Failure::Stopped),
@@ -866,6 +1034,11 @@ impl Transfer {
             }
             if part.next == part.saved.end {
                 return Ok(Ended::Done);
+            }
+            if begin.elapsed() < start {
+                // Nobody is fast in the beginning.
+                watched = (Instant::now(), 0);
+                continue;
             }
             watched.1 += accepted;
             let time = watched.0.elapsed();
@@ -931,9 +1104,9 @@ mod tests {
         const PIECE: u64 = SMALLEST_PART;
         let live = Live::default();
         live.set(&[whole(Some(8 * PIECE))]);
-        assert_eq!(live.take(), Some(0));
+        assert_eq!(live.take(Taker::First), Some(0));
         assert_eq!(live.accept(0, 2 * PIECE as usize), 2 * PIECE as usize);
-        assert_eq!(live.take(), Some(1));
+        assert_eq!(live.take(Taker::First), Some(1));
         assert_eq!(live.saved()[1], Part { start: 5 * PIECE, written: 5 * PIECE, end: 8 * PIECE });
         // The first part gives nothing beyond its new end.
         assert_eq!(live.accept(0, 100 * PIECE as usize), 3 * PIECE as usize);
@@ -941,17 +1114,54 @@ mod tests {
         // What was not written comes again.
         live.release(0);
         assert_eq!(live.received(), 0);
-        assert_eq!(live.take(), Some(0));
+        assert_eq!(live.take(Taker::First), Some(0));
+    }
+
+    #[test]
+    fn an_answer_goes_on_when_nobody_else_was_faster() {
+        const PIECE: u64 = SMALLEST_PIECE;
+        let live = Live::default();
+        live.set(&[whole(Some(8 * PIECE))]);
+        let take = || live.take(Taker::First);
+        assert_eq!((take(), take(), take()), (Some(0), Some(1), Some(2)));
+        let ends =
+            || live.saved().iter().map(|part| (part.start / PIECE, part.end / PIECE)).collect::<Vec<_>>();
+        assert_eq!(ends(), [(0, 4), (4, 6), (6, 8)]);
+        live.asked_already(0, Some(8 * PIECE));
+        // The last part has its first byte already, the middle one has none.
+        live.accept(2, 1);
+        assert_eq!(live.accept(0, 8 * PIECE as usize), 6 * PIECE as usize);
+        assert_eq!(ends(), [(0, 6), (4, 4), (6, 8)]);
+        // What the late one brings then is nothing new.
+        assert_eq!(live.accept(1, 5), 0);
+    }
+
+    #[test]
+    fn secrets_do_not_follow_to_another_server() {
+        let secrets = Secrets {
+            cookie: Some("a".into()),
+            authorization: Some("b".into()),
+            user_agent: Some("c".into()),
+        };
+        let source = Source { url: Url::parse("https://a.example/x").unwrap(), page: None, secrets };
+        let at = |url: &str| source.at(Url::parse(url).unwrap()).secrets;
+        assert_eq!(at("https://a.example/y").cookie.as_deref(), Some("a"));
+        for other in ["https://b.example/x", "http://a.example/x", "https://a.example:444/x"] {
+            let secrets = at(other);
+            assert!(
+                secrets.cookie.is_none() && secrets.authorization.is_none() && secrets.user_agent.is_some()
+            );
+        }
     }
 
     #[test]
     fn one_that_asked_for_everything_does_not_hide_what_others_have() {
         let live = Live::default();
         live.set(&[whole(Some(16 * SMALLEST_PIECE))]);
-        assert_eq!((live.take(), live.take()), (Some(0), Some(1)));
+        assert_eq!((live.take(Taker::First), live.take(Taker::First)), (Some(0), Some(1)));
         live.asked_already(0, None);
         live.accept(1, SMALLEST_PIECE as usize);
-        assert_eq!(live.take(), Some(2));
+        assert_eq!(live.take(Taker::First), Some(2));
     }
 
     #[test]
@@ -969,8 +1179,8 @@ mod tests {
         for size in [Some(2 * SMALLEST_PART - 1), None] {
             let live = Live::default();
             live.set(&[whole(size)]);
-            assert_eq!(live.take(), Some(0));
-            assert_eq!(live.take(), None);
+            assert_eq!(live.take(Taker::First), Some(0));
+            assert_eq!(live.take(Taker::First), None);
         }
     }
 }
