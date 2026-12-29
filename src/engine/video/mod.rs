@@ -296,7 +296,7 @@ fn host_of(url: &Url) -> Option<String> {
 
 /// Asked by the extension, before anything is loaded.
 pub async fn offer(url: &Url, page: Option<String>, secrets: Secrets) -> Result<Offer> {
-    let client = transfer::client(false)?;
+    let client = transfer::client()?;
     let asker = Asker { client, page, secrets, host: host_of(url) };
     let look = async {
         let (manifest, title) = asker.look(url).await?;

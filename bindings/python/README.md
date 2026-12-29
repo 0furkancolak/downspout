@@ -44,7 +44,7 @@ running.wait()
 - A download that was stopped goes on with the same call, when the server allows that. Until the file is whole it is called `model.bin.part`.
 - A file is replaced once the new one is whole. In a folder nothing is replaced: a name that is taken gets a number.
 - `DownloadError` is an `OSError`. `Stopped` and `ChecksumError` are kinds of it. Wrong choices are a `ValueError`.
-- It works in a process that was forked, as `multiprocessing` and data loaders do it.
+- On Linux it works in a process that was forked, as `multiprocessing` and data loaders do it. On a Mac such a process gets an error, and `spawn`, the usual way of Python there, works.
 
 ## How fast
 

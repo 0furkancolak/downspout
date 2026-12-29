@@ -395,7 +395,7 @@ impl Plan {
     }
 
     async fn run(self, shared: &Shared) -> Result<PathBuf, Error> {
-        let client = client().map_err(|error| Error::Failed(transfer::explain(error)))?;
+        let client = client()?;
         let (mut tries, mut wants_parts) = (0, true);
         loop {
             tries += 1;
@@ -622,7 +622,7 @@ impl Plan {
 }
 
 /// One for all, because making it reads all certificates of the system.
-fn client() -> reqwest::Result<Client> {
+fn client() -> Result<Client, Error> {
     static CLIENT: Mutex<Option<(u32, Client)>> = Mutex::new(None);
     let mut client = CLIENT.lock().unwrap();
     let process = std::process::id();
@@ -631,8 +631,13 @@ fn client() -> reqwest::Result<Client> {
     {
         return Ok(client.clone());
     }
-    let is_forked = client.is_some();
+    // macOS ends a forked process that asks for its proxy or its certificates.
+    if client.is_some() && cfg!(target_os = "macos") {
+        let reason = "macOS allows no downloads in a forked process, start it with `spawn`";
+        return Err(Error::Failed(reason.into()));
+    }
+    let made = transfer::client().map_err(|error| Error::Failed(transfer::explain(error)))?;
     // After a fork its open connections still belong to the other process, and to end them here would disturb it.
-    std::mem::forget(client.replace((process, transfer::client(is_forked)?)));
+    std::mem::forget(client.replace((process, made)));
     Ok(client.as_ref().expect("it was just made").1.clone())
 }

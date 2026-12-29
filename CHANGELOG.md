@@ -3,8 +3,9 @@
 ## Not released yet
 
 - On a Mac, one click opens the page for extensions in the browser, and the settings say when the extension is there
+- The form for a new download only takes from the clipboard what leads to a file or a video, and no other text or page
 - The sound of a YouTube video is always AAC when there is one, because many players are silent with the newer kinds
-- The library no longer ends a forked process on a Mac, and such a process uses no proxy there
+- In a process that was forked from one with downloads, the library gives an error on a Mac instead of ending the process
 
 ## 0.1.0
 

@@ -463,7 +463,7 @@ fn look(options: &Options) -> Result<i32> {
     let found = runtime.block_on(async {
         let source = engine::source(&options.words[0])?;
         let is_list = video::is_video_page(&source.url);
-        let opened = source.open(&transfer::client(false)?, true).await;
+        let opened = source.open(&transfer::client()?, true).await;
         let (head, response) = opened.map_err(|failure| anyhow!(failure.text()))?;
         let kind = response.headers().get("content-type").and_then(|kind| kind.to_str().ok());
         let kind = kind.map(|kind| kind.split(';').next().unwrap_or_default().trim().to_ascii_lowercase());

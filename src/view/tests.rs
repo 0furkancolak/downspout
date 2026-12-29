@@ -146,7 +146,7 @@ fn a_row_is_removed_only_after_the_question(cx: &mut TestAppContext) {
 fn copied_addresses_are_in_the_form_and_enter_the_list(cx: &mut TestAppContext) {
     let trial = open("form", &[], cx);
     trial.draw(cx);
-    cx.write_to_clipboard(ClipboardItem::new_string("see http://127.0.0.1:9/part[1-3].rar and more".into()));
+    cx.write_to_clipboard(ClipboardItem::new_string("http://127.0.0.1:9/part[1-3].rar".into()));
     trial.press(&secondary("n"), cx);
     trial.click("start", cx);
     for _ in 0..3 {

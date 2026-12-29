@@ -21,7 +21,9 @@ use super::{
 };
 use crate::{
     engine::{
-        Engine, Wish, addresses, name, next_time,
+        Engine, Wish, addresses,
+        name::{self, Category},
+        next_time, parse_address,
         video::{self, Quality},
     },
     language::{say, t, tf},
@@ -56,9 +58,8 @@ const LONGEST_CLIPBOARD: usize = 20_000;
 
 pub fn open(engine: Engine, window: &mut Window, cx: &mut Context<Workspace>) {
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
-    let copied = copied.filter(|text| text.len() <= LONGEST_CLIPBOARD && text.contains("://"));
-    // Only the addresses, not what else was copied with them.
-    let copied = copied.map(|text| addresses(&text).join("\n")).unwrap_or_default();
+    let copied = copied.filter(|text| is_for_downspout(text)).map(|text| addresses(&text).join("\n"));
+    let copied = copied.unwrap_or_default();
     let form = cx.new(|cx| AddForm::new(copied, window, cx));
     let workspace = cx.weak_entity();
     let needs_focus = std::cell::Cell::new(true);
@@ -161,8 +162,24 @@ impl AddForm {
     }
 }
 
+/// Whether somebody copied this to download it: nothing but addresses, and each leads to a file or a video. All else
+/// that lies in the clipboard, such as a text or the address of a page, would only have to be deleted.
+fn is_for_downspout(copied: &str) -> bool {
+    let is_file = |address: &str| {
+        let name = parse_address(address).map(|url| name::from_url(&url)).unwrap_or_default();
+        // They are pages far more often than files.
+        let is_page = [".html", ".md"].iter().any(|ending| name.to_ascii_lowercase().ends_with(ending));
+        Category::of(&name) != Category::Other && !is_page
+    };
+    let is_wanted = |word: &str| {
+        let is_address = word.starts_with("http://") || word.starts_with("https://");
+        is_address && (is_file(word) || is_video(word))
+    };
+    copied.len() <= LONGEST_CLIPBOARD && copied.split_whitespace().all(is_wanted)
+}
+
 fn is_video(address: &str) -> bool {
-    crate::engine::parse_address(address).is_ok_and(|url| video::is_video_page(&url))
+    parse_address(address).is_ok_and(|url| video::is_video_page(&url))
 }
 
 /// What a menu of the form does with the choice.
@@ -195,7 +212,7 @@ impl Render for AddForm {
         let hint = match self.found.as_slice() {
             [] => t("One address in a line. [01-12] stands for all numbers from 01 to 12.").to_owned(),
             [one] => {
-                let url = crate::engine::parse_address(one).ok();
+                let url = parse_address(one).ok();
                 url.map(|url| match video::is_video_page(&url) {
                     true => tf("1 video from {}", &[&url.host_str().unwrap_or_default()]),
                     false => tf("1 file: {}", &[&name::from_url(&url)]),
@@ -278,5 +295,35 @@ impl Render for AddForm {
             div().id("add-error").test_support().text_sm().text_color(cx.theme().danger).child(error)
         });
         v_flex().gap_4().child(form).children(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_what_can_be_downloaded_is_taken_from_the_clipboard() {
+        for wanted in [
+            "https://a.example/film.mkv",
+            " https://a.example/part[01-12].rar\nhttps://a.example/a.zip?token=1 ",
+            "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+            "https://a.example/live/master.m3u8",
+        ] {
+            assert!(is_for_downspout(wanted), "{wanted}");
+        }
+        for other in [
+            "https://a.example",
+            "https://a.example/news/today",
+            "https://a.example/index.html",
+            "https://code.example/blob/main/README.md",
+            "chrome://extensions",
+            "main.rs",
+            "a.example/a.zip",
+            "look at https://a.example/a.zip",
+            "https://a.example/a.zip https://a.example/news",
+        ] {
+            assert!(!is_for_downspout(other), "{other}");
+        }
     }
 }

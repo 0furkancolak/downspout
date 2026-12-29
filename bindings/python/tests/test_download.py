@@ -54,7 +54,10 @@ class Site(http.server.BaseHTTPRequestHandler):
 
 
 def load_in_child(url, file, queue):
-    queue.put(downspout.download(url, file).read_bytes() == CONTENT)
+    try:
+        queue.put(downspout.download(url, file).read_bytes() == CONTENT)
+    except downspout.DownloadError as error:
+        queue.put(str(error))
 
 
 class Downloads(unittest.TestCase):
@@ -145,7 +148,11 @@ class Downloads(unittest.TestCase):
         queue = context.Queue()
         child = context.Process(target=load_in_child, args=(self.url, self.folder / "b.bin", queue))
         child.start()
-        self.assertTrue(queue.get(timeout=20))
+        if sys.platform == "darwin":
+            # The system would end the process.
+            self.assertIn("spawn", queue.get(timeout=20))
+        else:
+            self.assertIs(queue.get(timeout=20), True)
         child.join()
         # And this process still works too.
         downspout.download(self.url, self.folder / "c.bin")

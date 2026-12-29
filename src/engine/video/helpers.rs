@@ -105,7 +105,7 @@ pub async fn bring() -> Result<bool> {
     let helpers = helpers().context("There is no yt-dlp for this kind of computer")?;
     let folder = folder();
     platform::make_private_folder(&folder)?;
-    let client = transfer::client(false)?;
+    let client = transfer::client()?;
     // Side by side, because each takes some seconds.
     let [first, second] = &helpers;
     let (first, second) =
