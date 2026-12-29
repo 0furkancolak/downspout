@@ -40,7 +40,7 @@ xdotool getwindowgeometry "$window"
 # take <name> [<part>]
 take() { import -window "$window" ${2:+-crop "$2" +repage} "$pictures/$1.png"; }
 # Places are those of a window of 1120 to 720.
-click() { xdotool mousemove --window "$window" $(($1 * 2)) $(($2 * 2)) click 1; sleep 2; }
+click() { xdotool mousemove --window "$window" $(($1 * 2)) $(($2 * 2)) sleep 0.3 click 1; sleep 2; }
 keys() { xdotool windowfocus --sync "$window" key "$1"; sleep 2; }
 
 # A page with a film in three qualities and some files.
@@ -89,7 +89,14 @@ done
 downspout get --background https://download.blender.org/release/Blender4.5/blender-4.5.0-macos-arm64.dmg \
     https://download.blender.org/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz \
     https://download.blender.org/demo/movies/BBB/bbb_sunflower_1080p_30fps_normal.mp4.zip > /dev/null
-sleep 5
-click 660 140
-sleep 5
+sleep 3
+click 400 140
+take try-slow-click
+xdotool mousemove --window "$window" 800 272 mousedown 1 sleep 0.1 mouseup 1
+sleep 1
+take try-held
+keys Down
+take try-key
+click 400 180
+take try-after-key
 take "window-$language"
