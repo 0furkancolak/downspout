@@ -231,7 +231,8 @@ async fn several_connections_give_one_whole_file() {
     // Slow enough that all still have work when they are counted. Towards the end some have none left.
     let (server, url) = Server { pause: Duration::from_millis(20), ..Server::default() }.start(20 * MB).await;
     let trial = Trial::new("whole");
-    trial.engine.add(wish(&url)).unwrap();
+    // With a question in the address nobody asks for pieces before the size is known, and then all eight share it.
+    trial.engine.add(wish(&format!("{url}?key=1"))).unwrap();
     let most = std::cell::Cell::new(0);
     trial
         .wait("the end", |shown| {

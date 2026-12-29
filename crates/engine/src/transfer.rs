@@ -26,7 +26,7 @@ use tokio::{
     task::{JoinHandle, JoinSet},
     time::{Instant, sleep, timeout},
 };
-use tokio_util::sync::CancellationToken;
+use tokio_util::{sync::CancellationToken, task::AbortOnDropHandle};
 
 use crate::{crew, disk, limit::Limiter, name};
 
@@ -117,6 +117,57 @@ struct Link {
     /// It read all it asked for, so the connection is still there.
     is_open: bool,
 }
+
+/// Of a file that looks large, so many pieces are asked for at the same time as its size. A new connection takes a few
+/// round trips, and without this all others would wait until the first one is through with them. Of a file that is
+/// smaller than it looks, the server only says that there is no such piece.
+const EARLY: usize = 8;
+const EARLY_PIECE: u64 = 8 * 1024 * 1024;
+
+/// A server needs about so long to notice that a connection is gone.
+const GOODBYE: Duration = Duration::from_millis(500);
+
+/// What is seldom small, and that a server does not make for each question anew.
+const LARGE: [&str; 38] = [
+    "7z",
+    "apk",
+    "appimage",
+    "avi",
+    "bin",
+    "bz2",
+    "deb",
+    "dmg",
+    "exe",
+    "flac",
+    "gguf",
+    "gz",
+    "img",
+    "ipa",
+    "iso",
+    "jar",
+    "m4v",
+    "mkv",
+    "mov",
+    "mp4",
+    "msi",
+    "msix",
+    "onnx",
+    "parquet",
+    "pkg",
+    "pt",
+    "qcow2",
+    "rar",
+    "rpm",
+    "safetensors",
+    "tar",
+    "tgz",
+    "vhdx",
+    "webm",
+    "whl",
+    "xz",
+    "zip",
+    "zst",
+];
 
 /// A new connection greets the server first, and that takes so many times what an answer alone takes, with the answer.
 const GREETING: u32 = 3;
@@ -220,25 +271,105 @@ impl Source {
         request.headers(self.headers.clone())
     }
 
+    /// Whether it is worth a few questions to ask for several parts before the size is known.
+    fn looks_large(&self) -> bool {
+        // An address with a question is often good for one time only.
+        let ending = self.url.path().rsplit_once('.').map(|(_, ending)| ending.to_ascii_lowercase());
+        self.url.query().is_none() && ending.is_some_and(|ending| LARGE.contains(&ending.as_str()))
+    }
+
+    /// The first answer, and pieces that were asked for beside it when the file looks large. `connections` is what the
+    /// person chose.
+    pub async fn open_early(
+        &self,
+        client: &Client,
+        wants_parts: bool,
+        connections: Option<usize>,
+    ) -> Result<(Head, Response, Vec<Early>), Failure> {
+        let count = connections.unwrap_or(EARLY).min(EARLY);
+        if wants_parts && count > 1 && self.looks_large() {
+            let early: Vec<Early> =
+                (1..count as u64).map(|number| Early::ask(self, client, number)).collect();
+            if let Ok((head, response)) = self.open_part(client, Some(EARLY_PIECE)).await {
+                return Ok((head, response, early));
+            }
+            // It may be the others that the server did not like, so it is asked again without them. When one of them
+            // got an answer the server is willing, and only has to notice that they are gone.
+            let answers = early.into_iter().map(|early| timeout(GOODBYE, early.answer));
+            let mut is_willing = false;
+            for answer in answers {
+                let answer = answer.await.ok().and_then(Result::ok).flatten();
+                is_willing |=
+                    answer.is_some_and(|(response, _)| response.status() == StatusCode::PARTIAL_CONTENT);
+            }
+            for _ in 0..if is_willing { 3 } else { 0 } {
+                sleep(GOODBYE).await;
+                if let Ok(opened) = self.open(client, wants_parts).await {
+                    return Ok((opened.0, opened.1, Vec::new()));
+                }
+            }
+        }
+        self.open(client, wants_parts).await.map(|(head, response)| (head, response, Vec::new()))
+    }
+
     /// Asks for everything as a part, which shows whether the server sends parts.
     pub async fn open(&self, client: &Client, wants_parts: bool) -> Result<(Head, Response), Failure> {
         if wants_parts {
-            let response = send(self.request(client).header(RANGE, "bytes=0-")).await?;
-            let is_partial = response.status() == StatusCode::PARTIAL_CONTENT;
-            // An empty file has no first byte.
-            if response.status() != StatusCode::RANGE_NOT_SATISFIABLE {
-                check_status(&response)?;
-                let head = Head::read(&response);
-                // A piece of a file whose size nobody knows would look like all of it.
-                if head.size.is_some() || !is_partial {
-                    return Ok((head, response));
-                }
+            return self.open_part(client, None).await;
+        }
+        let response = send(self.request(client)).await?;
+        check_status(&response)?;
+        Ok((Head::read(&response), response))
+    }
+
+    async fn open_part(&self, client: &Client, bytes: Option<u64>) -> Result<(Head, Response), Failure> {
+        let last = bytes.map(|bytes| (bytes - 1).to_string()).unwrap_or_default();
+        let response = send(self.request(client).header(RANGE, format!("bytes=0-{last}"))).await?;
+        let is_partial = response.status() == StatusCode::PARTIAL_CONTENT;
+        // An empty file has no first byte.
+        if response.status() != StatusCode::RANGE_NOT_SATISFIABLE {
+            check_status(&response)?;
+            let head = Head::read(&response);
+            // A piece of a file whose size nobody knows would look like all of it.
+            if head.size.is_some() || !is_partial {
+                return Ok((head, response));
             }
         }
         let response = send(self.request(client)).await?;
         check_status(&response)?;
         Ok((Head::read(&response), response))
     }
+}
+
+/// A piece that was asked for before anybody knew the size.
+pub struct Early {
+    start: u64,
+    /// The thread of its connection.
+    place: Handle,
+    /// With the time that it took. It ends when nobody wants it any more.
+    answer: AbortOnDropHandle<Option<(Response, Duration)>>,
+}
+
+impl Early {
+    fn ask(source: &Source, client: &Client, number: u64) -> Self {
+        let start = number * EARLY_PIECE;
+        let range = format!("bytes={start}-{}", start + EARLY_PIECE - 1);
+        let request = source.request(client).header(RANGE, range);
+        let place = crew::next();
+        let answer = place.spawn(async move {
+            let begin = Instant::now();
+            let response = send(request).await.ok()?;
+            Some((response, begin.elapsed()))
+        });
+        Self { start, place, answer: AbortOnDropHandle::new(answer) }
+    }
+}
+
+/// What a worker begins with.
+enum Begun {
+    /// The first answer.
+    Answer(Response),
+    Early(Early),
 }
 
 pub fn client() -> reqwest::Result<Client> {
@@ -605,6 +736,32 @@ impl Live {
         Some(parts.len() - 1)
     }
 
+    /// Gives the pieces that were asked for early parts of their own. Those behind the end of the file are dropped.
+    fn share(&self, early: Vec<Early>) -> Vec<(usize, Early)> {
+        let mut parts = self.parts.lock().unwrap();
+        let [Part { start: 0, written: 0, end }] =
+            parts.iter().map(|part| part.saved).collect::<Vec<_>>()[..]
+        else {
+            return Vec::new();
+        };
+        let mut shared = Vec::new();
+        for early in early.into_iter().filter(|early| end != UNKNOWN_END && early.start < end) {
+            let last = parts.last_mut().expect("there is one");
+            last.saved.end = early.start;
+            let piece_end = end.min(early.start + EARLY_PIECE);
+            let mut part =
+                LivePart::new(Part { start: early.start, written: early.start, end: piece_end }, true);
+            part.asked = piece_end;
+            parts.push(part);
+            shared.push((parts.len() - 1, early));
+        }
+        let last = parts.last().expect("there is one").saved.end;
+        if last < end {
+            parts.push(LivePart::new(Part { start: last, written: last, end }, false));
+        }
+        shared
+    }
+
     /// Whether many connections still wait for their first byte.
     fn is_starting(&self) -> bool {
         let parts = self.parts.lock().unwrap();
@@ -776,8 +933,9 @@ pub struct Transfer {
 }
 
 impl Transfer {
-    /// Until every byte is on the disk. `first` is the answer that already began, for the first part.
-    pub async fn run(self, mut first: Option<Response>) -> Result<(), Failure> {
+    /// Until every byte is on the disk. `first` is the answer that already began, for the first part, and
+    /// `early` what was asked for beside it.
+    pub async fn run(self, mut first: Option<Response>, early: Vec<Early>) -> Result<(), Failure> {
         let transfer = Arc::new(self);
         if let Some(first) = &first {
             transfer.remember(first);
@@ -792,16 +950,22 @@ impl Transfer {
             }
         };
         let mut grows = transfer.is_resumable && transfer.connections.is_none() && wanted < MOST_CONNECTIONS;
+        let mut early = if transfer.is_resumable { transfer.live.share(early) } else { Vec::new() };
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
+            let others = wanted.saturating_sub(early.len()).max(1);
+            for (index, early) in early.drain(..) {
+                let place = early.place.clone();
+                workers.spawn_on(Arc::clone(&transfer).work(index, Some(Begun::Early(early))), &place);
+            }
             // All are taken before the first one asks. What it asks for is not there to take any more.
-            let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take(Taker::First)).collect();
+            let indexes: Vec<usize> = (0..others).map_while(|_| transfer.live.take(Taker::First)).collect();
             for index in indexes {
                 // The first answer goes to the first part, and its connection was made on this thread.
                 let first = first.take();
                 let place = if first.is_some() { Handle::current() } else { crew::next() };
-                workers.spawn_on(Arc::clone(&transfer).work(index, first), &place);
+                workers.spawn_on(Arc::clone(&transfer).work(index, first.map(Begun::Answer)), &place);
             }
             let mut failure = None;
             let (mut measured, mut best, mut flat) = ((Instant::now(), before), 0., 0);
@@ -865,7 +1029,7 @@ impl Transfer {
         }
     }
 
-    async fn work(self: Arc<Self>, mut index: usize, mut first: Option<Response>) -> Result<(), Failure> {
+    async fn work(self: Arc<Self>, mut index: usize, mut first: Option<Begun>) -> Result<(), Failure> {
         let mut link = Link::default();
         loop {
             let result = self.fetch(index, first.take(), &mut link).await;
@@ -890,7 +1054,7 @@ impl Transfer {
     }
 
     /// One part, again and again until it is there.
-    async fn fetch(&self, index: usize, mut first: Option<Response>, link: &mut Link) -> Result<(), Failure> {
+    async fn fetch(&self, index: usize, mut first: Option<Begun>, link: &mut Link) -> Result<(), Failure> {
         let (mut failures, mut replacements) = (0, 0);
         loop {
             let before = self.live.part(index).saved.written;
@@ -930,10 +1094,18 @@ impl Transfer {
     async fn try_fetch(
         &self,
         index: usize,
-        first: Option<Response>,
+        first: Option<Begun>,
         link: &mut Link,
         can_replace: bool,
     ) -> Result<Ended, Failure> {
+        let first = match first {
+            Some(Begun::Answer(response)) => Some(response),
+            Some(Begun::Early(early)) => tokio::select! {
+                () = self.cancel.cancelled() => return Err(Failure::Stopped),
+                response = self.accept_early(early) => response,
+            },
+            None => None,
+        };
         let mut response = match first {
             Some(response) => {
                 self.live.asked_already(index, response.content_length());
@@ -947,7 +1119,11 @@ impl Transfer {
                 tokio::select! {
                     () = self.cancel.cancelled() => return Err(Failure::Stopped),
                     response = self.ask(part, link.is_open) => {
-                        let response = response?;
+                        // Others are served, so it is this connection that is one too many.
+                        let response = response.map_err(|failure| match failure {
+                            Failure::Final(text) if self.live.connections() > 1 => Failure::Passing(text, None),
+                            failure => failure,
+                        })?;
                         self.live.begins(index);
                         response
                     }
@@ -965,6 +1141,21 @@ impl Transfer {
         let speed = (part.next - begin.1) as f64 / begin.0.elapsed().as_secs_f64().max(0.001);
         *link = Link { speed, is_open: received.is_ok() && part.next == part.asked };
         received
+    }
+
+    /// None when it has to be asked for again, as every other piece.
+    async fn accept_early(&self, early: Early) -> Option<Response> {
+        let start = early.start;
+        let (response, time) = early.answer.await.ok()??;
+        let range = text_of(&response, CONTENT_RANGE).and_then(|range| read_range(&range));
+        let is_right = response.status() == StatusCode::PARTIAL_CONTENT
+            && range == Some((start, self.size))
+            && self.validator == validator(&response);
+        is_right.then(|| {
+            self.live.answered(time / GREETING);
+            self.live.note_answer(&response);
+            response
+        })
     }
 
     fn remember(&self, response: &Response) {
@@ -1168,6 +1359,30 @@ mod tests {
         assert_eq!(ends(), [(0, 6), (4, 4), (6, 8)]);
         // What the late one brings then is nothing new.
         assert_eq!(live.accept(1, 5), 0);
+    }
+
+    #[tokio::test]
+    async fn early_pieces_get_their_own_parts() {
+        let early = |number: u64| Early {
+            start: number * EARLY_PIECE,
+            place: Handle::current(),
+            answer: AbortOnDropHandle::new(tokio::spawn(async { None })),
+        };
+        let share = |size: Option<u64>| {
+            let live = Live::default();
+            live.set(&[whole(size)]);
+            let shared: Vec<_> = live.share((1..4).map(early).collect()).iter().map(|(at, _)| *at).collect();
+            let parts = live.saved().iter().map(|part| (part.start, part.end)).collect::<Vec<_>>();
+            (shared, parts)
+        };
+        const PIECE: u64 = EARLY_PIECE;
+        assert_eq!(share(Some(PIECE)), (vec![], vec![(0, PIECE)]));
+        assert_eq!(share(Some(PIECE + 1)), (vec![1], vec![(0, PIECE), (PIECE, PIECE + 1)]));
+        let ends = vec![(0, PIECE), (PIECE, 2 * PIECE), (2 * PIECE, 3 * PIECE), (3 * PIECE, 4 * PIECE)];
+        assert_eq!(share(Some(4 * PIECE)), (vec![1, 2, 3], ends.clone()));
+        let with_rest = [ends, vec![(4 * PIECE, 9 * PIECE)]].concat();
+        assert_eq!(share(Some(9 * PIECE)), (vec![1, 2, 3], with_rest));
+        assert_eq!(share(None), (vec![], vec![(0, UNKNOWN_END)]));
     }
 
     #[test]

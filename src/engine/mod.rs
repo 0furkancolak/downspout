@@ -843,17 +843,17 @@ impl Engine {
         let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
         let source = Source { url, page: download.page.clone(), secrets, headers: HeaderMap::new() };
 
-        let (file, first, is_new) = match open_partial(&download) {
+        let (file, first, early, is_new) = match open_partial(&download) {
             Some(file) => {
                 live.set(&download.parts);
-                (file, None, false)
+                (file, None, Vec::new(), false)
             }
             None => {
                 self.forget_file(id);
                 let begin = Instant::now();
-                let (mut head, response) = tokio::select! {
+                let (mut head, response, early) = tokio::select! {
                     () = cancel.cancelled() => return Err(Failure::Stopped),
-                    opened = source.open(&self.0.client, !download.refuses_parts) => opened?,
+                    opened = source.open_early(&self.0.client, !download.refuses_parts, connections) => opened?,
                 };
                 let greeting = begin.elapsed();
                 head.is_resumable &= !download.refuses_parts;
@@ -862,7 +862,7 @@ impl Engine {
                 live.greeted(greeting);
                 live.note_answer(&response);
                 self.0.changed.send_replace(());
-                (file, Some(response), true)
+                (file, Some(response), early, true)
             }
         };
         let (size, validator, is_resumable) = {
@@ -892,7 +892,7 @@ impl Engine {
                 false => std::future::pending().await,
             }
         };
-        let work = transfer.run(first);
+        let work = transfer.run(first, early);
         let result = tokio::select! {
             result = work => result,
             () = notes => unreachable!("they never end"),

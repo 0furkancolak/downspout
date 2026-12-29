@@ -22,6 +22,8 @@ struct Site {
     is_slow: bool,
     /// So many questions get no file.
     refusals: usize,
+    /// So many connections at the same time. The others are refused.
+    room: usize,
     sent: usize,
     heads: Vec<String>,
 }
@@ -54,6 +56,7 @@ fn start(test: &str) -> Trial {
         sends_parts: true,
         is_slow: false,
         refusals: 0,
+        room: usize::MAX,
         sent: 0,
         heads: Vec::new(),
     }));
@@ -82,13 +85,25 @@ fn answer(mut stream: TcpStream, shared: &Mutex<Site>) -> std::io::Result<()> {
             site.refusals -= 1;
             return stream.write_all(b"HTTP/1.1 503 Busy\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         }
+        if site.room == 0 {
+            return stream.write_all(b"HTTP/1.1 403 Full\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+        site.room -= 1;
         site.clone()
     };
+    let result = send(stream, &head, &site, shared);
+    shared.lock().unwrap().room += 1;
+    result
+}
+
+fn send(mut stream: TcpStream, head: &str, site: &Site, shared: &Mutex<Site>) -> std::io::Result<()> {
     let range = head.lines().find_map(|line| line.strip_prefix("range: bytes=")?.split_once('-'));
     let same = head.lines().find_map(|line| line.strip_prefix("if-range: "));
     let is_same = same.is_none_or(|tag| Some(tag) == site.tag);
     let (status, first, last) = match range.filter(|_| site.sends_parts && is_same) {
-        Some((first, last)) => ("206 Partial", first.parse().unwrap(), last.parse().unwrap_or(SIZE - 1)),
+        Some((first, last)) => {
+            ("206 Partial", first.parse().unwrap(), last.parse().unwrap_or(SIZE - 1).min(SIZE - 1))
+        }
         None => ("200 OK", 0, SIZE - 1),
     };
     let tag = site.tag.map(|tag| format!("ETag: {tag}\r\n")).unwrap_or_default();
@@ -97,6 +112,9 @@ fn answer(mut stream: TcpStream, shared: &Mutex<Site>) -> std::io::Result<()> {
     } else {
         String::new()
     };
+    if first >= SIZE {
+        return stream.write_all(b"HTTP/1.1 416 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    }
     let length = last + 1 - first;
     write!(
         stream,
@@ -273,5 +291,47 @@ fn nonsense_is_refused_before_anything_happens() {
     ] {
         let result = download.start().map(|_| ());
         assert!(matches!(result, Err(Error::Invalid(_))), "{result:?}");
+    }
+}
+
+/// An address that looks like a large file is asked for several pieces at once.
+fn early(trial: &Trial) -> Download {
+    Download::new(trial.url.split('?').next().unwrap()).to_file(trial.file())
+}
+
+#[test]
+fn what_looks_large_begins_with_several_connections() {
+    let trial = start("early");
+    early(&trial).run_blocking().unwrap();
+    assert!(fs::read(trial.file()).unwrap() == *content(7));
+    let heads = trial.site.lock().unwrap().heads.clone();
+    for range in ["bytes=0-8388607", "bytes=8388608-16777215", "bytes=16777216-25165823"] {
+        assert!(heads.iter().any(|head| head.contains(range)), "{range}");
+    }
+    // One connection is one connection.
+    trial.site.lock().unwrap().heads.clear();
+    early(&trial).connections(1).run_blocking().unwrap();
+    assert_eq!(trial.site.lock().unwrap().heads.len(), 1);
+}
+
+#[test]
+fn early_pieces_do_no_harm_where_they_are_not_wanted() {
+    let trial = start("early-harm");
+    trial.site.lock().unwrap().sends_parts = false;
+    early(&trial).run_blocking().unwrap();
+    assert!(fs::read(trial.file()).unwrap() == *content(7));
+}
+
+#[test]
+fn a_server_that_refuses_more_connections_still_gives_the_file() {
+    for room in [1, 3] {
+        let trial = start(&format!("room-{room}"));
+        trial.site.lock().unwrap().room = room;
+        for download in [early(&trial), trial.download(), trial.download().connections(8)] {
+            assert_eq!(download.run_blocking().as_ref(), Ok(&trial.file()), "room for {room}");
+            assert!(fs::read(trial.file()).unwrap() == *content(7));
+            assert!(trial.site.lock().unwrap().heads.len() < 60);
+            trial.site.lock().unwrap().heads.clear();
+        }
     }
 }

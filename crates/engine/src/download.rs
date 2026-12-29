@@ -428,9 +428,9 @@ impl Plan {
 
     async fn attempt(&self, client: &Client, shared: &Shared, wants_parts: bool) -> Result<PathBuf, Problem> {
         let begin = Instant::now();
-        let (mut head, response) = tokio::select! {
+        let (mut head, response, early) = tokio::select! {
             () = shared.cancel.cancelled() => return Err(Problem::Early(Failure::Stopped)),
-            opened = self.source.open(client, wants_parts) => opened.map_err(Problem::Early)?,
+            opened = self.source.open_early(client, wants_parts, self.connections) => opened.map_err(Problem::Early)?,
         };
         let greeting = begin.elapsed();
         head.is_resumable &= wants_parts;
@@ -489,7 +489,7 @@ impl Plan {
             }
         };
         let result = tokio::select! {
-            result = transfer.run(is_new.then_some(response)) => result,
+            result = transfer.run(is_new.then_some(response), early) => result,
             () = notes => unreachable!("they never end"),
             () = shared.measure(&live) => unreachable!("it never ends"),
         };

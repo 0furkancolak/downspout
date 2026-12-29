@@ -38,6 +38,7 @@ let file = loop {
 ## What it does
 
 - It finds out how many connections are worth it, up to 32, and gives the work of slow and silent ones to others.
+- When an address ends like a large file, such as `.zip` or `.iso`, and has no `?`, it asks for up to eight pieces at once, before it knows the size. For a small file the server then answers a few questions with "no such piece". With `connections(1)` it asks once.
 - Until a file is whole it is called `name.part`, with a small note beside it. When it was stopped, or the program ended, the same call goes on from there. That needs a server that sends parts and says which version of the file it has. Otherwise it begins anew.
 - The whole place on the disk is taken before the first byte, so that a full disk is noticed at once.
 - `to_file` replaces the file once the new one is whole. `to_folder` never replaces anything, and a name from a server never leaves the folder.
