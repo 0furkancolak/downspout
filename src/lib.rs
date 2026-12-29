@@ -11,4 +11,5 @@ pub mod remote;
 pub mod runtime;
 pub mod settings;
 pub mod theme;
+pub mod usage;
 pub mod view;

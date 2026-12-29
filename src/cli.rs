@@ -20,6 +20,7 @@ use crate::{
     },
     format,
     remote::{self, Answer, Item, Request},
+    usage::Usage,
 };
 
 pub const HELP: &str = "\
@@ -28,6 +29,7 @@ downspout get ADDRESS...          download, wait until it is finished, and print
 downspout look ADDRESS            say what is behind an address: name, size, qualities of a video
 downspout list                    show all downloads
 downspout show ID...              show some of them
+downspout status                  show the speed, and what Downspout takes from the processor and the memory
 downspout wait [ID...]            wait until they are finished. Without a number, for all
 downspout pause ID...|all         stop them. They go on later where they stopped
 downspout resume ID...|all        go on
@@ -59,7 +61,8 @@ they go on when a command is interrupted: `downspout pause ID` stops them. part[
 Exit codes: 0 everything worked, 1 something failed or was paused, 2 the command was wrong, 3 not finished in time.
 ";
 
-const COMMANDS: [&str; 9] = ["get", "look", "list", "show", "wait", "pause", "resume", "restart", "remove"];
+const COMMANDS: [&str; 10] =
+    ["get", "look", "list", "show", "status", "wait", "pause", "resume", "restart", "remove"];
 
 /// Between two questions while a command waits. Often at first, so that a small file is not late.
 const POLL: RangeInclusive<Duration> = Duration::from_millis(20)..=Duration::from_millis(400);
@@ -188,7 +191,7 @@ fn read_options(command: &str, arguments: &[String]) -> Result<Options> {
     }
     let count = options.words.len();
     match command {
-        "list" => ensure!(count == 0, "list takes no words. See downspout --help"),
+        "list" | "status" => ensure!(count == 0, "{command} takes no words. See downspout --help"),
         "look" => ensure!(count == 1, "look needs one address"),
         "get" => ensure!(count > 0, "get needs an address"),
         "wait" => {}
@@ -232,6 +235,9 @@ fn execute(command: &str, options: Options, data_folder: &Path) -> Result<i32> {
     if command == "get" {
         return get(options, data_folder);
     }
+    if command == "status" {
+        return status(&options, data_folder);
+    }
     let is_json = options.is_json;
     let ids = match options.words.as_slice() {
         [word] if word == "all" => {
@@ -272,6 +278,43 @@ fn execute(command: &str, options: Options, data_folder: &Path) -> Result<i32> {
     let left: Vec<Item> = answer.downloads.into_iter().filter(|item| ids.contains(&item.id)).collect();
     if is_json || !left.is_empty() {
         show(&left, is_json);
+    }
+    Ok(0)
+}
+
+fn status(options: &Options, data_folder: &Path) -> Result<i32> {
+    let mut answer = remote::status(data_folder)?;
+    if answer.is_some() {
+        // Work is counted between two looks.
+        std::thread::sleep(Duration::from_millis(1100));
+        answer = remote::status(data_folder)?;
+    }
+    let items = answer.as_ref().map(|answer| answer.downloads.as_slice()).unwrap_or_default();
+    let count = |state: &str| items.iter().filter(|item| item.state == state).count();
+    let speed: u64 = items.iter().map(|item| item.bytes_per_second).sum();
+    let connections: usize = items.iter().map(|item| item.connections).sum();
+    let usage = answer.as_ref().and_then(|answer| answer.usage);
+    if options.is_json {
+        print_json(&json!({
+            "isRunning": answer.is_some(),
+            "downloading": count("downloading"),
+            "queued": count("queued"),
+            "bytesPerSecond": speed,
+            "connections": connections,
+            "processorPercent": usage.map(|usage| usage.processor_percent),
+            "memory": usage.map(|usage| usage.memory),
+        }));
+        return Ok(0);
+    }
+    if answer.is_none() {
+        print("Downspout is not running, so it takes nothing\n");
+        return Ok(0);
+    }
+    print(&format!("Downloading: {}, waiting: {}\n", count("downloading"), count("queued")));
+    print(&format!("Speed: {}, connections: {connections}\n", format::speed(speed)));
+    if let Some(usage) = usage {
+        print(&format!("Processor: {:.1} % of all cores\n", usage.processor_percent));
+        print(&format!("Memory: {}\n", format::bytes(usage.memory)));
     }
     Ok(0)
 }
@@ -331,7 +374,7 @@ fn wait(ids: &[u64], options: &Options, data_folder: &Path) -> Result<i32> {
         let answer = remote::ask(data_folder, Request::List)?;
         let items: Vec<Item> = answer.downloads.into_iter().filter(|item| ids.contains(&item.id)).collect();
         if is_watched {
-            eprint!("\r\x1b[2K{}", progress(&items));
+            eprint!("\r\x1b[2K{}", progress(&items, answer.usage));
         }
         // One that is gone was removed by somebody.
         let is_over = items.iter().all(Item::is_over);
@@ -372,7 +415,7 @@ fn wait(ids: &[u64], options: &Options, data_folder: &Path) -> Result<i32> {
     })
 }
 
-fn progress(items: &[Item]) -> String {
+fn progress(items: &[Item], usage: Option<Usage>) -> String {
     let speed = items.iter().map(|item| item.bytes_per_second).sum();
     let received = items.iter().map(|item| item.received).sum();
     let done = items.iter().filter(|item| item.is_over()).count();
@@ -383,6 +426,10 @@ fn progress(items: &[Item]) -> String {
     _ = write!(line, "{}  {}", format::bytes(received), format::speed(speed));
     if let Some(seconds) = items.iter().filter_map(|item| item.seconds_left).max() {
         _ = write!(line, "  {} left", format::duration(seconds));
+    }
+    if let Some(usage) = usage {
+        let memory = format::bytes(usage.memory);
+        _ = write!(line, "  processor {:.0} %  memory {memory}", usage.processor_percent);
     }
     line
 }
@@ -494,6 +541,7 @@ mod tests {
             ("get", "a.example --trash"),
             ("get", "a.example --unknown"),
             ("list", "3"),
+            ("status", "3"),
             ("pause", ""),
             ("pause", "x"),
             ("remove", "all"),

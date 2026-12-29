@@ -29,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use super::{
+    crew,
     limit::Limiter,
     name,
     transfer::{self, Failure, LONGEST_SILENCE, Live, Secrets, Source},
@@ -457,7 +458,7 @@ impl Job<'_> {
         live.note_connections(count);
         let mut workers = JoinSet::new();
         for _ in 0..count {
-            workers.spawn(Arc::clone(&work).run());
+            workers.spawn_on(Arc::clone(&work).run(), &crew::next());
         }
         let mut result = Ok(());
         while let Some(ended) = workers.join_next().await {

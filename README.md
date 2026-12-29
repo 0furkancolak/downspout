@@ -50,18 +50,34 @@ A file is there when a program can use it. The system then still writes what it 
 
 ### Beside aria2 and curl
 
-From public servers on a data centre line, from the start of the program to its end. Each number is the middle one of five runs, or of three for the largest file. Downspout and aria2 took turns:
+From public servers on a data centre line, from the start of the program to its end. Each number is the middle one of five runs, or of three for the largest file. Downspout and aria2 took turns, and curl was measured earlier:
 
 | File | Downspout, automatic | aria2, 16 connections | curl, 1 connection | Times as fast as aria2 |
 | --- | --- | --- | --- | --- |
-| releases.ubuntu.com, 4.08 GB | 8.1 s | 8.2 s | 44.0 s | 1.0 |
-| repo.anaconda.com, 1.1 GB | 1.70 s | 2.35 s | 11.9 s | 1.4 |
-| github.com, 1.07 GB | 1.90 s | 2.61 s | 11.1 s | 1.4 |
-| cloud-images.ubuntu.com, 608 MB | 2.66 s | 3.42 s | 28.0 s | 1.3 |
-| nodejs.org, 32 MB | 0.55 s | 0.84 s | 0.57 s | 1.5 |
-| dl.google.com, 31 MB | 0.55 s | 1.04 s | 0.50 s | 1.9 |
+| releases.ubuntu.com, 4.08 GB | 7.9 s | 8.2 s | 44.0 s | 1.0 |
+| repo.anaconda.com, 1.1 GB | 1.79 s | 2.23 s | 11.9 s | 1.2 |
+| github.com, 1.07 GB | 1.90 s | 2.50 s | 11.1 s | 1.3 |
+| cloud-images.ubuntu.com, 608 MB | 2.61 s | 3.44 s | 28.0 s | 1.3 |
+| nodejs.org, 32 MB | 0.65 s | 0.93 s | 0.57 s | 1.4 |
+| dl.google.com, 31 MB | 0.55 s | 0.88 s | 0.50 s | 1.6 |
 
-The largest file came with 505 MB/s, and with 93 MB/s over one connection. There Downspout and aria2 are about even, because the line has no more to give. A small file from a fast server is there just as soon with one connection.
+The largest file came with 516 MB/s, and with 93 MB/s over one connection. There Downspout and aria2 are about even, because the line has no more to give. A small file from a fast server is there just as soon with one connection.
+
+### What it takes from the computer
+
+The 1.07 GB file from GitHub, with all processes of a program counted. The processor time is that of all cores together, and one and two cores stand for a small computer:
+
+| | Downspout | aria2, 16 connections |
+| --- | --- | --- |
+| 4 cores: time | 2.0 s | 2.6 s |
+| 4 cores: processor time | 1.04 s | 1.07 s |
+| 4 cores: memory | 18 MB | 16 MB |
+| 2 cores: time | 1.7 s | 2.8 s |
+| 2 cores: processor time | 0.93 s | 1.05 s |
+| 1 core: time | 1.8 s | 2.8 s |
+| 1 core: processor time | 0.78 s | 0.99 s |
+
+This is the command line. The window needs about 100 MB in all on Linux. While something downloads, its lower left corner shows what Downspout takes from the processor and the memory, and `downspout status` says the same.
 
 ### Videos in pieces
 
@@ -122,6 +138,7 @@ downspout wait 3 --seconds 60 --json
 ```
 
 - `get` waits until the file is finished and prints where it is. `--background` prints the number of the download at once, and `wait`, `list`, `show`, `pause`, `resume`, `restart` and `remove` take that number.
+- `downspout status` shows the speed, and what Downspout takes from the processor and the memory.
 - `--json` prints JSON with names that stay the same. The exit code is 0 when everything worked, 1 when something failed or was paused, 2 for a wrong command, and 3 when the time of `--seconds` is over and the download goes on.
 - With the window open, the downloads appear there. Without it, a program in the background loads them and ends by itself.
 

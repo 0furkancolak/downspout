@@ -249,3 +249,4 @@ There is no yt-dlp for this kind of computer | Bu bilgisayar türü için yt-dlp
 Could not load yt-dlp and Deno | yt-dlp ve Deno indirilemedi | yt-dlp und Deno konnten nicht geladen werden | No se pudieron descargar yt-dlp y Deno
 Could not load yt-dlp and Deno: {} | yt-dlp ve Deno indirilemedi: {} | yt-dlp und Deno konnten nicht geladen werden: {} | No se pudieron descargar yt-dlp y Deno: {}
 The checksum of a program for YouTube is wrong, so it was thrown away | YouTube için gereken bir programın sağlaması tutmadı, bu yüzden silindi | Die Prüfsumme eines Programms für YouTube stimmt nicht, deshalb wurde es verworfen | La suma de comprobación de un programa para YouTube no coincide, así que se descartó
+Processor {} %, memory {} | İşlemci %{}, bellek {} | Prozessor {} %, Speicher {} | Procesador {} %, memoria {}

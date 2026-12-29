@@ -21,12 +21,13 @@ use reqwest::{
 };
 use serde::{Deserialize, Serialize};
 use tokio::{
+    runtime::Handle,
     task::{JoinHandle, JoinSet},
     time::{Instant, sleep, timeout},
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{limit::Limiter, name};
+use super::{crew, limit::Limiter, name};
 use crate::platform;
 
 /// A connection costs a round trip or more, so smaller pieces are not worth one.
@@ -34,7 +35,7 @@ const SMALLEST_PART: u64 = 128 * 1024;
 
 /// Written at once, so that the disk has less to do. A crash loses at most two of them for each connection. Larger
 /// ones were not faster, and with 32 connections they took hundreds of megabytes.
-const BUFFER: usize = 512 * 1024;
+const BUFFER: usize = 256 * 1024;
 
 pub(super) const LONGEST_SILENCE: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
@@ -766,8 +767,10 @@ impl Transfer {
             // All are taken before the first one asks. What it asks for is not there to take any more.
             let indexes: Vec<usize> = (0..wanted).map_while(|_| transfer.live.take(Taker::First)).collect();
             for index in indexes {
-                // The first answer goes to the first part.
-                workers.spawn(Arc::clone(&transfer).work(index, first.take()));
+                // The first answer goes to the first part, and its connection was made on this thread.
+                let first = first.take();
+                let place = if first.is_some() { Handle::current() } else { crew::next() };
+                workers.spawn_on(Arc::clone(&transfer).work(index, first), &place);
             }
             let mut failure = None;
             let (mut measured, mut best, mut flat) = ((Instant::now(), before), 0., 0);
@@ -785,7 +788,7 @@ impl Transfer {
                             (best, flat) = (new, 0);
                             for _ in 0..wanted {
                                 let Some(index) = transfer.live.take(Taker::Extra) else { break };
-                                workers.spawn(Arc::clone(&transfer).work(index, None));
+                                workers.spawn_on(Arc::clone(&transfer).work(index, None), &crew::next());
                             }
                             wanted *= 2;
                         } else if new > 0. {

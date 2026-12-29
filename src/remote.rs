@@ -18,6 +18,7 @@ use crate::{
     inbox::{self, Letter},
     platform::{self, StaysAwake},
     runtime, settings,
+    usage::{self, Usage},
 };
 
 /// The program in the background ends when it has had nothing to do for that long.
@@ -48,6 +49,9 @@ pub struct Answer {
     pub downloads: Vec<Item>,
     /// The hours in the settings hold everything back now.
     pub is_outside_hours: bool,
+    /// What the program that has the downloads takes from the computer.
+    #[serde(default)]
+    pub usage: Option<Usage>,
     pub error: Option<String>,
 }
 
@@ -129,6 +133,7 @@ pub fn respond(engine: &Engine, data_folder: &Path, token: &str, request: Reques
     let answer = Answer {
         downloads: items(&engine.shown()),
         is_outside_hours: engine.is_outside_hours(),
+        usage: usage::now(),
         error: result.as_ref().err().map(|error| format!("{error:#}")),
         ids: result.unwrap_or_default(),
     };
@@ -218,6 +223,14 @@ pub fn list(data_folder: &Path) -> Result<Vec<Item>> {
     match inbox::lock(data_folder)? {
         Some(_lock) => Ok(items(&engine::saved(data_folder)?)),
         None => Ok(ask(data_folder, Request::List)?.downloads),
+    }
+}
+
+/// What goes on now. None when nobody has the downloads, and asking would only start somebody.
+pub fn status(data_folder: &Path) -> Result<Option<Answer>> {
+    match inbox::lock(data_folder)? {
+        Some(_lock) => Ok(None),
+        None => ask(data_folder, Request::List).map(Some),
     }
 }
 

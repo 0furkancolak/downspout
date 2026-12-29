@@ -20,7 +20,7 @@ use crate::{
     engine::{Shown, State, name::Category},
     format,
     language::{t, tf},
-    theme,
+    theme, usage,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +121,12 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
         .child(div().size_1p5().rounded_full().bg(dot))
         .child(div().flex_1().min_w_0().truncate().child(state))
         .child(settings);
+    // Only while it works: then somebody may wonder why the computer is slow.
+    let usage = usage::now().filter(|_| is_running).map(|usage| {
+        let processor = format!("{:.0}", usage.processor_percent);
+        let text = tf("Processor {} %, memory {}", &[&processor, &format::bytes(usage.memory)]);
+        div().id("usage").test_support().flex_shrink_0().px_2().text_xs().text_color(muted).child(text)
+    });
     v_flex()
         .size_full()
         .px_2()
@@ -137,6 +143,7 @@ pub fn render(workspace: &Workspace, window: &Window, cx: &mut Context<Workspace
                 .children(kinds),
         )
         .children(ending)
+        .children(usage)
         .child(foot)
         .into_any_element()
 }

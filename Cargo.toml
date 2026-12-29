@@ -38,16 +38,18 @@ url = "2"
 zip = { version = "8", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["fs"] }
+rustix = { version = "1", features = ["fs", "param", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Keeps the Mac awake while something downloads.
 objc2 = "0.6"
+# How much memory the app has.
+libc = "0.2"
 objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
 
 [target.'cfg(windows)'.dependencies]
-# How much of the disk is free, files with holes, and keeping the PC awake.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power"] }
+# How much of the disk is free, files with holes, keeping the PC awake, and what the app takes from it.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

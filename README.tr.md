@@ -50,18 +50,34 @@ Dosya, bir program onu açabildiğinde hazırdır. Sistem bundan sonra belleğin
 
 ### aria2 ve curl ile
 
-Herkese açık sunuculardan, veri merkezi hattında, programın başlamasından bitişine kadar. Her sayı beş ölçümün, en büyük dosyada üç ölçümün ortancasıdır. Downspout ve aria2 sırayla çalıştı:
+Herkese açık sunuculardan, veri merkezi hattında, programın başlamasından bitişine kadar. Her sayı beş ölçümün, en büyük dosyada üç ölçümün ortancasıdır. Downspout ve aria2 sırayla çalıştı, curl daha önce ayrıca ölçüldü:
 
 | Dosya | Downspout, otomatik | aria2, 16 bağlantı | curl, tek bağlantı | aria2'ye göre kaç kat hızlı |
 | --- | --- | --- | --- | --- |
-| releases.ubuntu.com, 4,08 GB | 8,1 sn | 8,2 sn | 44,0 sn | 1,0 |
-| repo.anaconda.com, 1,1 GB | 1,70 sn | 2,35 sn | 11,9 sn | 1,4 |
-| github.com, 1,07 GB | 1,90 sn | 2,61 sn | 11,1 sn | 1,4 |
-| cloud-images.ubuntu.com, 608 MB | 2,66 sn | 3,42 sn | 28,0 sn | 1,3 |
-| nodejs.org, 32 MB | 0,55 sn | 0,84 sn | 0,57 sn | 1,5 |
-| dl.google.com, 31 MB | 0,55 sn | 1,04 sn | 0,50 sn | 1,9 |
+| releases.ubuntu.com, 4,08 GB | 7,9 sn | 8,2 sn | 44,0 sn | 1,0 |
+| repo.anaconda.com, 1,1 GB | 1,79 sn | 2,23 sn | 11,9 sn | 1,2 |
+| github.com, 1,07 GB | 1,90 sn | 2,50 sn | 11,1 sn | 1,3 |
+| cloud-images.ubuntu.com, 608 MB | 2,61 sn | 3,44 sn | 28,0 sn | 1,3 |
+| nodejs.org, 32 MB | 0,65 sn | 0,93 sn | 0,57 sn | 1,4 |
+| dl.google.com, 31 MB | 0,55 sn | 0,88 sn | 0,50 sn | 1,6 |
 
-En büyük dosya 505 MB/s ile, tek bağlantıda 93 MB/s ile indi. Orada Downspout ile aria2 yaklaşık başa baştır, çünkü hat daha fazlasını vermez. Hızlı bir sunucudaki küçük dosya tek bağlantıyla da aynı çabuklukta iner.
+En büyük dosya 516 MB/s ile, tek bağlantıda 93 MB/s ile indi. Orada Downspout ile aria2 yaklaşık başa baştır, çünkü hat daha fazlasını vermez. Hızlı bir sunucudaki küçük dosya tek bağlantıyla da aynı çabuklukta iner.
+
+### Bilgisayardan ne kadar kaynak alır
+
+GitHub'daki 1,07 GB'lık dosya, programların bütün süreçleri sayılarak. İşlemci süresi bütün çekirdeklerin toplamıdır, bir ve iki çekirdek küçük bir bilgisayarın yerini tutar:
+
+| | Downspout | aria2, 16 bağlantı |
+| --- | --- | --- |
+| 4 çekirdek: süre | 2,0 sn | 2,6 sn |
+| 4 çekirdek: işlemci süresi | 1,04 sn | 1,07 sn |
+| 4 çekirdek: bellek | 18 MB | 16 MB |
+| 2 çekirdek: süre | 1,7 sn | 2,8 sn |
+| 2 çekirdek: işlemci süresi | 0,93 sn | 1,05 sn |
+| 1 çekirdek: süre | 1,8 sn | 2,8 sn |
+| 1 çekirdek: işlemci süresi | 0,78 sn | 0,99 sn |
+
+Bunlar komut satırının değerleridir. Pencere Linux'ta toplamda yaklaşık 100 MB bellek kullanır. Bir şey inerken sol alt köşesi Downspout'un işlemciden ve bellekten ne kadar aldığını gösterir, `downspout status` da aynısını söyler.
 
 ### Parça parça videolar
 
@@ -122,6 +138,7 @@ downspout wait 3 --seconds 60 --json
 ```
 
 - `get` dosya bitene kadar bekler ve dosyanın yerini yazar. `--background` hemen indirmenin numarasını verir; `wait`, `list`, `show`, `pause`, `resume`, `restart` ve `remove` bu numarayla çalışır.
+- `downspout status` hızı ve Downspout'un işlemciden ve bellekten ne kadar aldığını gösterir.
 - `--json` alan adları değişmeyen JSON yazar. Çıkış kodu, her şey yolundaysa 0, bir şey başarısız olduysa ya da duraklatıldıysa 1, komut yanlışsa 2, `--seconds` süresi dolduysa ve indirme sürüyorsa 3 olur.
 - Pencere açıksa indirmeler orada görünür. Kapalıysa arka planda, işi bitince kendiliğinden kapanan bir program indirir.
 

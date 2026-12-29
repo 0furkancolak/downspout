@@ -177,6 +177,9 @@ fn a_download_goes_on_without_its_command() {
     assert_eq!((code, found[0]["state"].as_str()), (3, Some("downloading")));
     let received = found[0]["received"].as_u64().unwrap();
     assert!(received > 0 && received < SIZE as u64, "{found}");
+    let (code, status) = trial.ask(&["status"]);
+    assert!(code == 0 && status["isRunning"] == true && status["downloading"] == 1, "{status}");
+    assert!(status["memory"].as_u64().unwrap() > 100_000 && status["processorPercent"].is_f64(), "{status}");
     assert_eq!(trial.ask(&["pause", "all"]).1[0]["state"], "paused");
     // Paused is over too, but not as it was meant.
     assert_eq!(trial.ask(&["wait", "1"]).0, 1);
@@ -187,6 +190,7 @@ fn a_download_goes_on_without_its_command() {
         assert!(begin.elapsed() < Duration::from_secs(15), "the program in the background stays");
         std::thread::sleep(Duration::from_millis(100));
     }
+    assert_eq!(trial.ask(&["status"]).1["isRunning"], false);
     let found = trial.ask(&["list"]).1;
     assert!(found[0]["state"] == "paused" && found[0]["received"].as_u64().unwrap() >= received, "{found}");
     assert!(inbox::lock(&trial.data()).unwrap().is_some());

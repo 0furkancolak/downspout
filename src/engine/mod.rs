@@ -1,5 +1,6 @@
 //! The list of downloads, and what runs of it. The window only asks and shows.
 
+mod crew;
 pub mod limit;
 pub mod name;
 pub mod transfer;
