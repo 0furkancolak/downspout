@@ -13,12 +13,8 @@ export HOME DISPLAY=:97 DOWNSPOUT_DATA_DIR="$HOME/data" LANGUAGE="$language"
 # OpenGL, as in packaging/try-installers.sh.
 export VK_ICD_FILENAMES=/nowhere GPUI_X11_SCALE_FACTOR=2
 mkdir -p "$HOME/Downloads" "$HOME/.config/chromium" "$DOWNSPOUT_DATA_DIR" "$HOME/page"
-# The system-wide file is the one that the window reads.
-sudo tee /etc/fonts/local.conf > /dev/null <<'XML'
-<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>
-<alias binding="strong"><family>sans-serif</family><prefer><family>Inter</family></prefer></alias>
-<alias binding="strong"><family>system-ui</family><prefer><family>Inter</family></prefer></alias></fontconfig>
-XML
+# The window takes the first font that it finds, so there is only one, and one for code.
+sudo find /usr/share/fonts -type f ! -name 'Inter*' ! -name 'DejaVuSansMono*' -delete
 fc-cache -f
 echo "{\"language\":\"$language\",\"folder\":\"$HOME/Downloads\",\"shows_more\":true}" > "$DOWNSPOUT_DATA_DIR/settings.json"
 

@@ -17,7 +17,7 @@ await page.goto("http://127.0.0.1:8000/");
 await page.waitForTimeout(3000);
 const tab = await worker.evaluate(async () => (await chrome.tabs.query({ url: "http://127.0.0.1/*" }))[0].id);
 const popup = await browser.newPage();
-await popup.goto(`${new URL(worker.url()).origin}/popup.html?tab=${tab}`);
+await popup.goto(`chrome-extension://${new URL(worker.url()).host}/popup.html?tab=${tab}`);
 await popup.locator("#qualities button").nth(3).waitFor({ timeout: 30000 }).catch((error) => console.error(error.message));
 await popup.screenshot({ path: picture });
 console.log(await popup.locator("body").innerText());
