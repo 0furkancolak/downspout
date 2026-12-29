@@ -1,2 +1,6 @@
 /target
 /dist
+/bindings/node/prebuilt/
+*.so
+*.whl
+__pycache__/

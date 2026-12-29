@@ -28,9 +28,9 @@ use tokio::{sync::Mutex, task::JoinSet, time::timeout};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
+use downspout_engine::{crew, limit::Limiter};
+
 use super::{
-    crew,
-    limit::Limiter,
     name,
     transfer::{self, Failure, LONGEST_SILENCE, Live, Secrets, Source},
 };
@@ -117,7 +117,7 @@ impl Asker {
         if url.host_str() != self.host.as_deref() || url.scheme() != "https" && self.is_safe() {
             (secrets.cookie, secrets.authorization) = (None, None);
         }
-        Source { url: url.clone(), page: self.page.clone(), secrets }
+        Source { url: url.clone(), page: self.page.clone(), secrets, headers: Default::default() }
     }
 
     fn with(mut self, user_agent: &Option<String>) -> Self {

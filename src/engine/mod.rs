@@ -1,29 +1,25 @@
 //! The list of downloads, and what runs of it. The window only asks and shows.
 
-mod crew;
-pub mod limit;
 pub mod name;
-pub mod transfer;
 pub mod video;
 
 use std::{
     collections::VecDeque,
-    fs,
-    io::{self, Read as _},
+    fs, io,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
     time::{Duration, Instant},
 };
 
 use anyhow::{Context as _, Result, bail};
-use reqwest::{Client, Url};
+use downspout_engine::limit::Limiter;
+pub use downspout_engine::{sha256, transfer};
+use reqwest::{Client, Url, header::HeaderMap};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha256};
 use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time::sleep};
 use tokio_util::sync::CancellationToken;
 
 use crate::{files, platform};
-use limit::Limiter;
 use name::Category;
 use transfer::{Failure, Head, Live, Part, Secrets, Source, Story, Stretch, Transfer, whole};
 use video::Quality;
@@ -38,16 +34,6 @@ const SPEEDS_KEPT: usize = 120;
 
 /// The shown speed is the mean of the last three seconds, so that it can be read.
 const SPEEDS_AVERAGED: usize = 6;
-
-/// How often a running download notes on the disk how far it is.
-const CHECKPOINT: Duration = Duration::from_secs(5);
-
-/// Before a note the disk has to write everything that waits in memory, and all connections wait for that. With this
-/// much it takes a moment.
-const LITTLE_TO_WRITE: u64 = 64_000_000;
-
-/// More than that waits until here. Every five seconds, it made a download of 4 GB on Windows take three times as long.
-const LATEST_CHECKPOINT: Duration = Duration::from_secs(60);
 
 /// Left alone on the disk, because systems get into trouble without any room.
 const SPARE: u64 = 100_000_000;
@@ -855,7 +841,7 @@ impl Engine {
             (entry.download.clone(), entry.secrets.clone(), connections)
         };
         let url = Url::parse(&download.url).map_err(|error| Failure::Final(error.to_string()))?;
-        let source = Source { url, page: download.page.clone(), secrets };
+        let source = Source { url, page: download.page.clone(), secrets, headers: HeaderMap::new() };
 
         let (file, first, is_new) = match open_partial(&download) {
             Some(file) => {
@@ -901,20 +887,15 @@ impl Engine {
         };
         // Beside the transfer, because a disk can take seconds to say that everything is written.
         let notes = async {
-            let mut last = (Instant::now(), live.received());
-            loop {
-                sleep(CHECKPOINT).await;
-                let is_little = live.received().saturating_sub(last.1) <= LITTLE_TO_WRITE;
-                if is_resumable && (is_little || last.0.elapsed() >= LATEST_CHECKPOINT) {
-                    last.1 = live.received();
-                    self.note_progress(id, &file, live).await;
-                    last.0 = Instant::now();
-                }
+            match is_resumable {
+                true => transfer::keep_notes(&file, live, |parts| self.note_progress(id, parts)).await,
+                false => std::future::pending().await,
             }
         };
+        let work = transfer.run(first);
         let result = tokio::select! {
-            result = transfer.run(first) => result,
-            () = notes => unreachable!("it never ends"),
+            result = work => result,
+            () = notes => unreachable!("they never end"),
         };
         result?;
         if size.is_none() {
@@ -987,13 +968,7 @@ impl Engine {
         Err(Failure::Final(format!("Could not make room for the file: {error}")))
     }
 
-    /// The bytes first and then the note about them, so that after a power cut the note never promises too much.
-    async fn note_progress(&self, id: u64, file: &Arc<fs::File>, live: &Live) {
-        let parts = live.saved();
-        let file = Arc::clone(file);
-        if !matches!(tokio::task::spawn_blocking(move || file.sync_data()).await, Ok(Ok(()))) {
-            return;
-        }
+    fn note_progress(&self, id: u64, parts: Vec<Part>) {
         let mut list = self.list();
         if let Some(entry) = list.entry(id) {
             entry.download.parts = parts;
@@ -1014,9 +989,9 @@ impl Engine {
             });
             let checked = partial.clone();
             let found = tokio::task::spawn_blocking(move || sha256(&checked)).await;
-            let found = found.map_err(anyhow::Error::from).flatten();
+            let found = found.map_err(io::Error::other).flatten();
             let found =
-                found.map_err(|error| Failure::Final(format!("Could not check the file: {error:#}")))?;
+                found.map_err(|error| Failure::Final(format!("Could not check the file: {error}")))?;
             if found != expected {
                 return Err(Failure::Final(format!(
                     "The file is not the expected one. Its SHA-256 is {found}. Start again from the beginning."
@@ -1110,7 +1085,8 @@ pub fn saved(data_folder: &Path) -> Result<Vec<Shown>> {
 pub fn source(text: &str) -> Result<Source> {
     let mut url = parse_address(text)?;
     let authorization = take_login(&mut url);
-    Ok(Source { url, page: None, secrets: Secrets { authorization, ..Secrets::default() } })
+    let secrets = Secrets { authorization, ..Secrets::default() };
+    Ok(Source { url, page: None, secrets, headers: HeaderMap::new() })
 }
 
 /// Adds the scheme when somebody leaves it out.
@@ -1163,18 +1139,6 @@ fn parse_sha256(text: &str) -> Result<String> {
         bail!("A SHA-256 has 64 digits from 0 to 9 and a to f");
     }
     Ok(text.to_owned())
-}
-
-pub fn sha256(file: &Path) -> Result<String> {
-    let mut file = fs::File::open(file)?;
-    let (mut hasher, mut buffer) = (Sha256::new(), vec![0; 1024 * 1024]);
-    loop {
-        match file.read(&mut buffer)? {
-            0 => break,
-            count => hasher.update(&buffer[..count]),
-        }
-    }
-    Ok(hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn now() -> i64 {

@@ -79,6 +79,19 @@ GitHub'daki 1,07 GB'lık dosya, programların bütün süreçleri sayılarak. İ
 
 Bunlar komut satırının değerleridir. Pencere Linux'ta toplamda yaklaşık 100 MB bellek kullanır. Bir şey inerken sol alt köşesi Downspout'un işlemciden ve bellekten ne kadar aldığını gösterir, `downspout status` da aynısını söyler.
 
+### Kütüphane olarak
+
+Motor `crates/engine` içinde ayrı bir kütüphanedir. Rust ve Python (`nafru-downspout`) ile Node.js (`@nafru/downspout`) paketleri `bindings/` içindedir. Henüz yayımlanmadılar. Hugging Face'ten 988 MB'lık bir model, beş ölçümün ortancası, Downspout'un komut satırıyla:
+
+| | Süre | İşlemci süresi | Bellek |
+| --- | --- | --- | --- |
+| Downspout | 1,6 sn | 0,9 sn | 19 MB |
+| hf_transfer 0.1.9 | 2,3 sn | 2,1 sn | 1340 MB |
+| hf_xet 1.8.2, yüksek başarım | 2,5 sn | 2,2 sn | 780 MB |
+| hf_xet 1.8.2 | 3,8 sn | 2,5 sn | 650 MB |
+
+hf_xet sürelerinin yaklaşık 0,35 saniyesi Python'un açılışıdır. hf_xet başka bir dosyayla gelen parçaları yeniden kullanabilir, Downspout bunu yapamaz.
+
 ### Parça parça videolar
 
 En iyi kalite, görüntü ve ses tek MP4'te, sırayla üçer ölçüm. Öteki program ffmpeg ile birlikte yt-dlp:

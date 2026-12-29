@@ -24,6 +24,11 @@ notice = "Copyright (c) 2017 Felix Döring"
 source = "https://github.com/h4llow3En/mac-notification-sys LICENSE-MIT"
 
 [[holder]]
+crates = ["napi *", "napi-*"]
+notice = "Copyright (c) 2020-present LongYinan\nCopyright (c) 2018 GitHub"
+source = "https://github.com/napi-rs/napi-rs LICENSE"
+
+[[holder]]
 crates = ["objc2 0.5.*"]
 notice = "Copyright 2026 Mads Marquart\nAuthors named in Cargo.toml: Steven Sheldon, Mads Marquart"
 source = "https://github.com/madsmtm/objc2 LICENSE-MIT.txt"

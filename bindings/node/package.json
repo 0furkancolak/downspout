@@ -1,0 +1,16 @@
+{
+  "name": "@nafru/downspout",
+  "version": "0.1.0",
+  "description": "Downloads one file over several connections, fast and with little memory",
+  "license": "Apache-2.0",
+  "keywords": ["download", "http", "parallel", "resume"],
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "prebuilt/*.node", "THIRD_PARTY_LICENSES.txt"],
+  "engines": { "node": ">=18" },
+  "publishConfig": { "access": "public" },
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test"
+  }
+}

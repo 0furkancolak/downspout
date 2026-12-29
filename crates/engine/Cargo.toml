@@ -1,0 +1,38 @@
+[package]
+name = "nafru-downspout"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Downloads one file over several connections, fast and with little memory"
+license = "Apache-2.0"
+readme = "README.md"
+keywords = ["download", "http", "parallel", "range", "resume"]
+categories = ["web-programming::http-client", "network-programming"]
+include = ["src", "examples", "README.md", "LICENSE"]
+
+[features]
+default = ["native-tls"]
+# The TLS of the system. On Linux that is OpenSSL.
+native-tls = ["reqwest/native-tls"]
+# Needs no library of the system, so that one build runs everywhere. The certificates are still those of the system.
+rustls = ["reqwest/rustls"]
+
+[dependencies]
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["stream", "system-proxy"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "net", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
+[target.'cfg(windows)'.dependencies]
+# How much of the disk is free, and files with holes.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "rt-multi-thread"] }

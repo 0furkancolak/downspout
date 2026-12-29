@@ -16,7 +16,8 @@ use reqwest::{
     Client, RequestBuilder, Response, StatusCode, Url,
     header::{
         ACCEPT_ENCODING, ACCEPT_RANGES, AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
-        COOKIE, ETAG, HeaderName, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, SERVER, USER_AGENT,
+        COOKIE, ETAG, HeaderMap, HeaderName, IF_RANGE, LAST_MODIFIED, RANGE, REFERER, RETRY_AFTER, SERVER,
+        USER_AGENT,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -27,8 +28,7 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::{crew, limit::Limiter, name};
-use crate::platform;
+use crate::{crew, disk, limit::Limiter, name};
 
 /// A connection costs a round trip or more, so smaller pieces are not worth one.
 const SMALLEST_PART: u64 = 128 * 1024;
@@ -37,7 +37,7 @@ const SMALLEST_PART: u64 = 128 * 1024;
 /// ones were not faster, and with 32 connections they took hundreds of megabytes.
 const BUFFER: usize = 256 * 1024;
 
-pub(super) const LONGEST_SILENCE: Duration = Duration::from_secs(30);
+pub const LONGEST_SILENCE: Duration = Duration::from_secs(30);
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 /// In a row without a single byte. With the waits between them, a connection that is gone for some minutes comes back.
@@ -187,6 +187,8 @@ pub struct Source {
     pub url: Url,
     pub page: Option<String>,
     pub secrets: Secrets,
+    /// Whatever else this server wants to hear.
+    pub headers: HeaderMap,
 }
 
 impl Source {
@@ -196,10 +198,11 @@ impl Source {
         let user_agent = self.secrets.user_agent.clone();
         let secrets =
             if is_same { self.secrets.clone() } else { Secrets { user_agent, ..Secrets::default() } };
-        Self { url, page: self.page.clone(), secrets }
+        let headers = if is_same { self.headers.clone() } else { HeaderMap::new() };
+        Self { url, page: self.page.clone(), secrets, headers }
     }
 
-    pub(super) fn request(&self, client: &Client) -> RequestBuilder {
+    pub fn request(&self, client: &Client) -> RequestBuilder {
         // A packed answer would have another length than the file.
         let mut request = client.get(self.url.clone()).header(ACCEPT_ENCODING, "identity");
         let secrets = &self.secrets;
@@ -214,7 +217,7 @@ impl Source {
                 request = request.header(name, value);
             }
         }
-        request
+        request.headers(self.headers.clone())
     }
 
     /// Asks for everything as a part, which shows whether the server sends parts.
@@ -260,7 +263,7 @@ pub fn client() -> reqwest::Result<Client> {
         .build()
 }
 
-pub(super) async fn send(request: RequestBuilder) -> Result<Response, Failure> {
+pub async fn send(request: RequestBuilder) -> Result<Response, Failure> {
     match timeout(LONGEST_SILENCE * 2, request.send()).await {
         Ok(Ok(response)) => Ok(response),
         Ok(Err(error)) if error.is_builder() || error.is_redirect() => Err(Failure::Final(explain(error))),
@@ -270,7 +273,7 @@ pub(super) async fn send(request: RequestBuilder) -> Result<Response, Failure> {
 }
 
 /// The innermost reason. The address is left out, because it can hold a secret.
-pub(super) fn explain(error: reqwest::Error) -> String {
+pub fn explain(error: reqwest::Error) -> String {
     let is_connect = error.is_connect();
     let host = error.url().and_then(|url| url.host_str()).unwrap_or("the server").to_owned();
     let error = error.without_url();
@@ -284,7 +287,7 @@ pub(super) fn explain(error: reqwest::Error) -> String {
     }
 }
 
-pub(super) fn check_status(response: &Response) -> Result<(), Failure> {
+pub fn check_status(response: &Response) -> Result<(), Failure> {
     let status = response.status();
     if status.is_success() {
         return Ok(());
@@ -710,6 +713,34 @@ pub fn whole(size: Option<u64>) -> Part {
     Part { start: 0, written: 0, end: size.unwrap_or(UNKNOWN_END) }
 }
 
+/// How often a running download notes on the disk how far it is.
+const CHECKPOINT: Duration = Duration::from_secs(5);
+
+/// Before a note the disk has to write everything that waits in memory, and all connections wait for that. With this
+/// much it takes a moment.
+const LITTLE_TO_WRITE: u64 = 64_000_000;
+
+/// More than that waits until here. Every five seconds, it made a download of 4 GB on Windows take three times as long.
+const LATEST_CHECKPOINT: Duration = Duration::from_secs(60);
+
+/// Says again and again how far a file is, and never ends. The bytes are on the disk before the note about them, so
+/// that after a power cut the note never promises too much.
+pub async fn keep_notes(file: &Arc<File>, live: &Live, mut note: impl FnMut(Vec<Part>)) {
+    let mut last = (Instant::now(), live.received());
+    loop {
+        sleep(CHECKPOINT).await;
+        let is_little = live.received().saturating_sub(last.1) <= LITTLE_TO_WRITE;
+        if is_little || last.0.elapsed() >= LATEST_CHECKPOINT {
+            last.1 = live.received();
+            let (parts, file) = (live.saved(), Arc::clone(file));
+            if matches!(tokio::task::spawn_blocking(move || file.sync_data()).await, Ok(Ok(()))) {
+                note(parts);
+            }
+            last.0 = Instant::now();
+        }
+    }
+}
+
 /// Writes behind the back of a connection, so that it can receive meanwhile.
 #[derive(Default)]
 struct Writer {
@@ -1065,7 +1096,7 @@ impl Transfer {
         let (file, place) = (Arc::clone(&self.file), self.live.part(index).saved.written);
         let bytes = content.len();
         let task = tokio::task::spawn_blocking(move || {
-            platform::write_at(&file, &content, place)?;
+            disk::write_at(&file, &content, place)?;
             content.clear();
             Ok(content)
         });
@@ -1146,7 +1177,9 @@ mod tests {
             authorization: Some("b".into()),
             user_agent: Some("c".into()),
         };
-        let source = Source { url: Url::parse("https://a.example/x").unwrap(), page: None, secrets };
+        let headers = HeaderMap::from_iter([(REFERER, "d".parse().unwrap())]);
+        let source = Source { url: Url::parse("https://a.example/x").unwrap(), page: None, secrets, headers };
+        assert!(source.at(Url::parse("https://b.example/x").unwrap()).headers.is_empty());
         let at = |url: &str| source.at(Url::parse(url).unwrap()).secrets;
         assert_eq!(at("https://a.example/y").cookie.as_deref(), Some("a"));
         for other in ["https://b.example/x", "http://a.example/x", "https://a.example:444/x"] {

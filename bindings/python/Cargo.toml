@@ -1,0 +1,24 @@
+[package]
+name = "nafru-downspout-python"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[lib]
+name = "_downspout"
+crate-type = ["cdylib"]
+doc = false
+test = false
+
+[dependencies]
+nafru-downspout = { path = "../../crates/engine", default-features = false, features = ["rustls"] }
+# One build for every Python from 3.9.
+pyo3 = { version = "0.30", features = ["abi3-py39"] }
+
+[build-dependencies]
+pyo3-build-config = "0.30"
+
+[features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]

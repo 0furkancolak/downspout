@@ -79,6 +79,19 @@ The 1.07 GB file from GitHub, with all processes of a program counted. The proce
 
 This is the command line. The window needs about 100 MB in all on Linux. While something downloads, its lower left corner shows what Downspout takes from the processor and the memory, and `downspout status` says the same.
 
+### As a library
+
+The engine is a library of its own, in `crates/engine`, with packages for Rust and Python (`nafru-downspout`) and for Node.js (`@nafru/downspout`) in `bindings/`. They are not published yet. A model of 988 MB from Hugging Face, the middle of five runs, with the command line of Downspout:
+
+| | Time | Processor time | Memory |
+| --- | --- | --- | --- |
+| Downspout | 1.6 s | 0.9 s | 19 MB |
+| hf_transfer 0.1.9 | 2.3 s | 2.1 s | 1340 MB |
+| hf_xet 1.8.2, high performance | 2.5 s | 2.2 s | 780 MB |
+| hf_xet 1.8.2 | 3.8 s | 2.5 s | 650 MB |
+
+The times of hf_xet have about 0.35 seconds for the start of Python in them. It can also use pieces again that came with another file, which Downspout cannot.
+
 ### Videos in pieces
 
 The best quality, picture and sound joined into one MP4, three runs each, taking turns. The other program is yt-dlp with ffmpeg:

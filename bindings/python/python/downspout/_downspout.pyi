@@ -1,0 +1,23 @@
+import os
+from typing import Optional
+
+__version__: str
+
+class DownloadError(OSError): ...
+class Stopped(DownloadError): ...
+class ChecksumError(DownloadError): ...
+
+class Running:
+    def progress(self) -> tuple[int, Optional[int], int, int]: ...
+    def stop(self) -> None: ...
+    def wait(self, seconds: float) -> Optional[os.PathLike[str]]: ...
+
+def start(
+    url: str,
+    file: Optional[str],
+    folder: Optional[str],
+    connections: Optional[int],
+    headers: list[tuple[str, str]],
+    sha256: Optional[str],
+    limit: int,
+) -> Running: ...

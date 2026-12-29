@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes THIRD_PARTY_LICENSES.txt. Needs Python 3.11 and `cargo install cargo-about --locked --features cli`.
+"""Writes THIRD_PARTY_LICENSES.txt of the app and of the packages in bindings/. Needs Python 3.11 and `cargo install cargo-about --locked --features cli`.
 
 cargo-about finds the licence of every crate. It leaves a template in place of the copyright
 holders when a crate has no licence file, and it skips notices of code that a crate copied from
@@ -14,7 +14,8 @@ from fnmatch import fnmatch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LIST = ROOT / "THIRD_PARTY_LICENSES.txt"
+LIST = "THIRD_PARTY_LICENSES.txt"
+PLACES = [ROOT, ROOT / "bindings/python", ROOT / "bindings/node"]
 TARGETS = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 RULE = "=" * 80 + "\n"
 TEMPLATE_LINE = re.compile(r"^.*<(?:copyright holders?|owner)>.*$", re.MULTILINE)
@@ -28,11 +29,11 @@ def run(*command):
     return subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
-def shipped_crates():
-    """Returns "name version" of every crate that is a part of the program on either system."""
+def shipped_crates(place):
+    """Returns "name version" of every crate that is a part of what is built at this place, on either system."""
     crates = set()
     for target in TARGETS:
-        tree = run("cargo", "tree", "--locked", "-e", "normal", "--target", target,
+        tree = run("cargo", "tree", "--locked", "--manifest-path", str(place / "Cargo.toml"), "-e", "normal", "--target", target,
                    "--prefix", "none", "--format", "{p}")
         crates |= {re.sub(r"^(\S+) v(\S+).*$", r"\1 \2", line) for line in tree.splitlines() if line}
     return crates
@@ -56,6 +57,14 @@ def own_licence(folder):
     """The licence files of a crate that cargo-about did not recognise, because they hold more than one text."""
     files = sorted(file for file in folder.iterdir() if file.is_file() and OWN_LICENCE.match(file.name))
     return "\n\n".join(file.read_text(errors="replace").strip() for file in files)
+
+
+def without_own(section, others):
+    """cargo-about also lists our own packages. Nothing is left when that is all."""
+    head, text = section.split("\n\n", 1)
+    lines = [line for line in head.split("\n") if not (crate := CRATE_LINE.match(line)) or crate[1] in others]
+    head = "\n".join(lines)
+    return f"{head}\n\n{text}" if CRATE_LINE.search(head) else ""
 
 
 def name_holders(section, holders, folders):
@@ -97,17 +106,18 @@ def extra_section(extra, folders):
     return "\n".join(part for part in parts if part) + "\n"
 
 
-def main():
-    config = tomllib.loads((ROOT / "packaging/licenses.toml").read_text())
-    shipped = shipped_crates()
+def write_list(place, config):
     every_folder = package_folders()
+    # Without our own.
+    shipped = shipped_crates(place) & set(every_folder)
     folders = {crate: folder for crate, folder in every_folder.items() if crate in shipped}
-    listing = run("cargo", "about", "generate", "--locked",
+    listing = run("cargo", "about", "generate", "--locked", "--manifest-path", str(place / "Cargo.toml"),
                   "-c", "packaging/about.toml", "packaging/about.hbs")
     intro, *sections = listing.split(RULE)
+    sections = [part for section in sections if (part := without_own(section, every_folder))]
     sections = [part for section in sections for part in name_holders(section, config.get("holder", []), every_folder)]
     sections += copied_code(folders)
-    sections += [extra_section(extra, folders) for extra in config.get("extra", [])]
+    sections += [extra_section(extra, folders) for extra in config.get("extra", []) if place == ROOT]
     text = intro + "".join(RULE + section for section in sections)
 
     missing = sorted(set(folders) - set(CRATE_LINE.findall(text)))
@@ -115,8 +125,14 @@ def main():
         raise SystemExit(f"crates without a licence in the list: {', '.join(missing)}")
     if TEMPLATE_LINE.search(text):
         raise SystemExit("the list still has a template in place of a copyright holder")
-    LIST.write_text("\n".join(line.rstrip() for line in text.splitlines()) + "\n")
-    print(f"{LIST.name}: {len(folders)} crates")
+    (place / LIST).write_text("\n".join(line.rstrip() for line in text.splitlines()) + "\n")
+    print(f"{(place / LIST).relative_to(ROOT)}: {len(folders)} crates")
+
+
+def main():
+    config = tomllib.loads((ROOT / "packaging/licenses.toml").read_text())
+    for place in PLACES:
+        write_list(place, config)
 
 
 if __name__ == "__main__":

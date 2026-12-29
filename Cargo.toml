@@ -1,3 +1,6 @@
+[workspace]
+members = ["crates/engine", "bindings/python", "bindings/node"]
+
 [package]
 name = "downspout"
 version = "0.1.0"
@@ -19,6 +22,7 @@ path = "src/console.rs"
 # Some streams come encrypted with a key that their list names.
 aes = "0.9"
 anyhow = "1"
+downspout-engine = { package = "nafru-downspout", path = "crates/engine" }
 # Pins one gpui distribution (gpui 0.3.0), the same as Swale. Never add gpui, gpui-pre or gpui-fast next to it.
 gpui-kit = "=1.1.0"
 cbc = "0.2"

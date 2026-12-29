@@ -1,0 +1,58 @@
+# Builds the packages for Python and Node.js, and tests them. Publishing them is a step of a person.
+name: Packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install
+      - run: pip install "maturin>=1.9,<2" ziglang cargo-zigbuild
+      - name: Build the package for Python
+        working-directory: bindings/python
+        run: |
+          # zig builds for an older glibc than that of the runner.
+          if [ "$RUNNER_OS" = Linux ]; then set -- --zig --compatibility manylinux_2_28; fi
+          maturin build --release --locked --out dist "$@"
+          pip install --no-index dist/*.whl
+          cd tests
+          python -m unittest -v
+      - name: Build the package for Node.js
+        working-directory: bindings/node
+        run: |
+          # The glibc of Python's package again.
+          node build.js "${{ matrix.target }}${{ runner.os == 'Linux' && '.2.28' || '' }}"
+          npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-${{ matrix.target }}
+          path: bindings/python/dist/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.target }}
+          path: bindings/node/prebuilt/*.node

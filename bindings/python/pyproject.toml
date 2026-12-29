@@ -1,0 +1,19 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "nafru-downspout"
+description = "Downloads one file over several connections, fast and with little memory"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_LICENSES.txt"]
+keywords = ["download", "http", "parallel", "resume"]
+classifiers = ["Programming Language :: Rust", "Typing :: Typed"]
+dynamic = ["version"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "downspout._downspout"
+strip = true
