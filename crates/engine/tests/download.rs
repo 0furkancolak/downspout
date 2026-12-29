@@ -209,6 +209,9 @@ fn a_stopped_download_goes_on() {
     };
     assert!(sent < SIZE, "everything came again: {sent}");
     assert!(requests.iter().any(|head| head.contains("if-range: \"one\"")));
+    // The first question of the second try is only whether the file is still the same.
+    let looks = requests.iter().filter(|head| head.lines().any(|line| line.trim() == "range: bytes=0-0"));
+    assert_eq!(looks.count(), 1);
     assert_eq!(trial.names(trial.file().parent().unwrap()), ["file.bin"]);
 }
 

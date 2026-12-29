@@ -11,7 +11,7 @@ use std::{
 };
 
 use reqwest::{
-    Client, Url,
+    Client, StatusCode, Url,
     header::{ACCEPT_ENCODING, HOST, HeaderMap, HeaderName, HeaderValue, IF_RANGE, RANGE, USER_AGENT},
 };
 use serde::{Deserialize, Serialize};
@@ -427,10 +427,20 @@ impl Plan {
     }
 
     async fn attempt(&self, client: &Client, shared: &Shared, wants_parts: bool) -> Result<PathBuf, Problem> {
+        // What is here already does not have to come again only to learn whether the server still has the same file.
+        let has_begun = wants_parts
+            && matches!(&self.target, Target::File(file) if name::exists(&Note::place(&name::partial(file))));
+        let open = async {
+            if has_begun {
+                let (head, response) = self.source.look(client).await?;
+                return Ok((head, response, Vec::new()));
+            }
+            self.source.open_early(client, wants_parts, self.connections).await
+        };
         let begin = Instant::now();
-        let (mut head, response, early) = tokio::select! {
+        let (mut head, mut response, early) = tokio::select! {
             () = shared.cancel.cancelled() => return Err(Problem::Early(Failure::Stopped)),
-            opened = self.source.open_early(client, wants_parts, self.connections) => opened.map_err(Problem::Early)?,
+            opened = open => opened.map_err(Problem::Early)?,
         };
         let greeting = begin.elapsed();
         head.is_resumable &= wants_parts;
@@ -449,6 +459,21 @@ impl Plan {
             _ = fs::remove_file(&partial);
             _ = fs::remove_file(Note::place(&partial));
         };
+        if has_begun && is_new && response.status() == StatusCode::PARTIAL_CONTENT {
+            // It begins anew, and that was only the first byte.
+            let opened = tokio::select! {
+                () = shared.cancel.cancelled() => Err(Failure::Stopped),
+                opened = self.source.open(client, wants_parts) => opened,
+            };
+            let is_same = |now: &Head| now.size == head.size && now.validator == head.validator;
+            response = match opened {
+                Ok((now, response)) if is_same(&now) => response,
+                other => {
+                    clean();
+                    return Err(Problem::Early(other.err().unwrap_or(Failure::Changed)));
+                }
+            };
+        }
         if let Some(size) = head.size.filter(|_| is_new) {
             let folder = partial.parent().unwrap_or(Path::new("."));
             let folder = if folder.as_os_str().is_empty() { Path::new(".") } else { folder };

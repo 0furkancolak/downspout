@@ -30,8 +30,8 @@ impl Drop for Trial {
 }
 
 fn run(program: &str, arguments: &str, folder: &Path) -> String {
-    // A space inside of one is written as "|", and that one as "~".
-    let arguments = arguments.split_whitespace().map(|argument| argument.replace('|', " ").replace('~', "|"));
+    // A space inside of one is written as "|", and that one as "^".
+    let arguments = arguments.split_whitespace().map(|argument| argument.replace('|', " ").replace('^', "|"));
     let output = Command::new(program).args(arguments).current_dir(folder).output().unwrap();
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout).unwrap()
@@ -111,7 +111,7 @@ impl Trial {
                 .collect();
             pieces.sort_by_key(|name| (!name.starts_with("init"), name.clone()));
             let (original, map_there) = match original.ends_with(".mpd") {
-                true => (format!("concat:{}", pieces.join("~")), &map[..1]),
+                true => (format!("concat:{}", pieces.join("^")), &map[..1]),
                 false => (original.to_owned(), *map),
             };
             let frames = |file: &str, map: &str| {

@@ -312,6 +312,11 @@ impl Source {
         self.open(client, wants_parts).await.map(|(head, response)| (head, response, Vec::new()))
     }
 
+    /// What the server says about the file, with only its first byte.
+    pub async fn look(&self, client: &Client) -> Result<(Head, Response), Failure> {
+        self.open_part(client, Some(1)).await
+    }
+
     /// Asks for everything as a part, which shows whether the server sends parts.
     pub async fn open(&self, client: &Client, wants_parts: bool) -> Result<(Head, Response), Failure> {
         if wants_parts {
@@ -736,8 +741,10 @@ impl Live {
         Some(parts.len() - 1)
     }
 
-    /// Gives the pieces that were asked for early parts of their own. Those behind the end of the file are dropped.
-    fn share(&self, early: Vec<Early>) -> Vec<(usize, Early)> {
+    /// Gives the pieces that were asked for early parts of their own. Those behind the end of the file are dropped. What
+    /// follows them is shared among all connections at once: whoever is done with a piece goes on there. If it had to
+    /// take from another one instead, that one would lose its connection, because it asked for more than it still gets.
+    fn share(&self, early: Vec<Early>, connections: usize) -> Vec<(usize, Early)> {
         let mut parts = self.parts.lock().unwrap();
         let [Part { start: 0, written: 0, end }] =
             parts.iter().map(|part| part.saved).collect::<Vec<_>>()[..]
@@ -756,8 +763,11 @@ impl Live {
             shared.push((parts.len() - 1, early));
         }
         let last = parts.last().expect("there is one").saved.end;
-        if last < end {
-            parts.push(LivePart::new(Part { start: last, written: last, end }, false));
+        let rest = end.saturating_sub(last);
+        let count = (rest / SMALLEST_PIECE).clamp(1, connections.max(1) as u64);
+        for number in (0..count).filter(|_| rest > 0) {
+            let [start, end] = [number, number + 1].map(|number| last + rest * number / count);
+            parts.push(LivePart::new(Part { start, written: start, end }, false));
         }
         shared
     }
@@ -950,7 +960,7 @@ impl Transfer {
             }
         };
         let mut grows = transfer.is_resumable && transfer.connections.is_none() && wanted < MOST_CONNECTIONS;
-        let mut early = if transfer.is_resumable { transfer.live.share(early) } else { Vec::new() };
+        let mut early = if transfer.is_resumable { transfer.live.share(early, wanted) } else { Vec::new() };
         loop {
             let before = transfer.live.received();
             let mut workers = JoinSet::new();
@@ -1371,7 +1381,8 @@ mod tests {
         let share = |size: Option<u64>| {
             let live = Live::default();
             live.set(&[whole(size)]);
-            let shared: Vec<_> = live.share((1..4).map(early).collect()).iter().map(|(at, _)| *at).collect();
+            let shared: Vec<_> =
+                live.share((1..4).map(early).collect(), 2).iter().map(|(at, _)| *at).collect();
             let parts = live.saved().iter().map(|part| (part.start, part.end)).collect::<Vec<_>>();
             (shared, parts)
         };
@@ -1380,8 +1391,9 @@ mod tests {
         assert_eq!(share(Some(PIECE + 1)), (vec![1], vec![(0, PIECE), (PIECE, PIECE + 1)]));
         let ends = vec![(0, PIECE), (PIECE, 2 * PIECE), (2 * PIECE, 3 * PIECE), (3 * PIECE, 4 * PIECE)];
         assert_eq!(share(Some(4 * PIECE)), (vec![1, 2, 3], ends.clone()));
-        let with_rest = [ends, vec![(4 * PIECE, 9 * PIECE)]].concat();
-        assert_eq!(share(Some(9 * PIECE)), (vec![1, 2, 3], with_rest));
+        // The rest is for the two connections.
+        let with_rest = [ends, vec![(4 * PIECE, 6 * PIECE), (6 * PIECE, 8 * PIECE)]].concat();
+        assert_eq!(share(Some(8 * PIECE)), (vec![1, 2, 3], with_rest));
         assert_eq!(share(None), (vec![], vec![(0, UNKNOWN_END)]));
     }
 
