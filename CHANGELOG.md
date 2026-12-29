@@ -1,7 +1,8 @@
 # Changes
 
-## Not released yet
+## 0.1.1
 
+- The app for the Mac is signed and notarized by Apple, so it opens without a detour through the settings
 - On a Mac, one click opens the page for extensions in the browser, and the settings say when the extension is there
 - The form for a new download only takes from the clipboard what leads to a file or a video, and no other text or page
 - The sound of a YouTube video is always AAC when there is one, because many players are silent with the newer kinds

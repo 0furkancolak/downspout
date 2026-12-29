@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Downspout",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "__MSG_description__",
   "default_locale": "en",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnlwHKnTl6eOUjPR1J0vetXfiIzHelT3x/nYEnhOihHwghjzht7CHzGK2lXOYzX88Z++cRrXgMZ+8LyG1bAIbeg8gzg9q9ZR3KlvN0o0BEt/1oT2F89cP5zwcZGtJPgdngOyXqP0t34ijjAnYwwk7OjWkXskQFi64yPGHfSJTqwG3xUXBnfEn4EK8Ez0njCDrWiNFb/JBoWyV+IBDk7FKVDLpoa/2V/bPh54/PPAy3CfmPwyTwE+LkHmE+o9kpSyjhCuhetp/YGDv2fb7ajPIY3D/NVnMF94jilC8JhYZess72ES9XHMCHkdnc1NBUEpGA0CIVXc70D0QVzcIxTeifQIDAQAB",

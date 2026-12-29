@@ -16,7 +16,7 @@ English | [Türkçe](README.tr.md)
 
 [Download the newest version](https://github.com/0furkancolak/downspout/releases/latest): the `.dmg` for a Mac, the `-setup.exe` for Windows, the `.deb` for Debian and Ubuntu, and the `.tar.gz` for other Linux distributions.
 
-The packages are not signed yet. A Mac stops the app the first time: open it once, then choose **Open Anyway** in **System Settings, Privacy & Security**. Windows may ask too: choose **More info**, then **Run anyway**.
+The Mac app is notarized by Apple. The setup for Windows is not signed, so Windows may ask: choose **More info**, then **Run anyway**.
 
 ## What it does
 

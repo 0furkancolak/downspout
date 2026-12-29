@@ -3,7 +3,7 @@ members = ["crates/engine", "bindings/python", "bindings/node"]
 
 [package]
 name = "downspout"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 publish = false
 description = "A download manager: every download, in one calm window"

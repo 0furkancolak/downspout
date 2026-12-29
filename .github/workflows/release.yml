@@ -79,9 +79,8 @@ jobs:
             - Windows: the `-setup.exe`, or the `.zip` without a setup
             - Debian and Ubuntu: the `.deb`. Other Linux distributions: the `.tar.gz`
 
-            The Mac app is not notarized by Apple, so macOS stops it the first time. Drag it to Applications and open it
-            once, then choose **Open Anyway** in **System Settings, Privacy & Security**. This is needed once.
-            Windows may also warn, because the setup is not signed: choose **More info**, then **Run anyway**.
+            Windows may warn, because the setup is not signed: choose **More info**, then **Run anyway**.
+            [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) says what is new.
             `SHA256SUMS` has the checksums of all files.
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

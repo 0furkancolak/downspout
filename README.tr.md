@@ -16,7 +16,7 @@ macOS, Windows ve Linux için ücretsiz indirme yöneticisi. Dosyayı birden faz
 
 [En yeni sürümü indirin](https://github.com/0furkancolak/downspout/releases/latest): Mac için `.dmg`, Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`, diğer Linux dağıtımları için `.tar.gz`.
 
-Paketler henüz imzalı değil. Mac uygulamayı ilk seferinde durdurur: bir kez açın, sonra **Sistem Ayarları, Gizlilik ve Güvenlik** bölümünde **Yine de Aç** seçeneğini seçin. Windows da sorabilir: **Ek bilgi**, ardından **Yine de çalıştır** deyin.
+Mac uygulaması Apple onaylıdır. Windows kurulumu imzasızdır, Windows sorabilir: **Ek bilgi**, ardından **Yine de çalıştır** seçilebilir.
 
 ## Neler yapar
 
