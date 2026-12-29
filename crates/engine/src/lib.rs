@@ -14,7 +14,7 @@ pub mod name;
 #[doc(hidden)]
 pub mod transfer;
 
-use std::{fmt::Write as _, fs::File, io, io::Read as _, path::Path};
+use std::{fmt::Write as _, fs::File, io, path::Path};
 
 use sha2::{Digest as _, Sha256};
 
@@ -22,7 +22,10 @@ pub use download::{Download, Error, Progress, Running};
 
 /// The SHA-256 of a file, as it is usually written.
 pub fn sha256(file: &Path) -> io::Result<String> {
-    let mut file = File::open(file)?;
+    sha256_of(File::open(file)?)
+}
+
+fn sha256_of(mut file: impl io::Read) -> io::Result<String> {
     let (mut hasher, mut buffer) = (Sha256::new(), vec![0; 1024 * 1024]);
     loop {
         match file.read(&mut buffer)? {

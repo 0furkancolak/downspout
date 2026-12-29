@@ -4,7 +4,7 @@ use std::{
     collections::VecDeque,
     fmt,
     fs::{self, File, OpenOptions, TryLockError},
-    io,
+    io::{self, Seek as _},
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
@@ -22,7 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::{
     crew, disk, hex,
     limit::Limiter,
-    name, sha256,
+    name, sha256_of,
     transfer::{self, Failure, Head, Live, MOST_CONNECTIONS, Part, Secrets, Source, Transfer, whole},
 };
 
@@ -507,8 +507,13 @@ impl Plan {
         }
         *shared.size.lock().unwrap() = Some(live.received());
         if let Some(expected) = &self.sha256 {
-            let checked = partial.clone();
-            let found = spawn_blocking(move || sha256(&checked)).await.map_err(io::Error::other).flatten();
+            // Windows lets nobody else read a locked file, not even this program when it opens the file once more.
+            let checked = Arc::clone(&file);
+            let check = move || {
+                (&*checked).rewind()?;
+                sha256_of(&*checked)
+            };
+            let found = spawn_blocking(check).await.map_err(io::Error::other).flatten();
             let found = found.map_err(|error| failed("Could not read", &partial, error))?;
             if found != *expected {
                 clean();
