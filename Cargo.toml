@@ -53,7 +53,7 @@ objc2-foundation = { version = "0.3", features = ["NSProcessInfo", "NSString"] }
 
 [target.'cfg(windows)'.dependencies]
 # How much of the disk is free, files with holes, keeping the PC awake, and what the app takes from it.
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Threading"] }
 
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "3"

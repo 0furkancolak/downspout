@@ -255,6 +255,7 @@ pub fn start_alone(mut command: Command) -> Result<()> {
     {
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        keep_own_output();
         std::os::windows::process::CommandExt::creation_flags(
             &mut command,
             DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB,
@@ -269,6 +270,20 @@ pub fn start_alone(mut command: Command) -> Result<()> {
     });
     started.context("Could not open Downspout")?;
     Ok(())
+}
+
+/// A new program gets everything on Windows that is meant to be passed on, also what this one writes into. A script that
+/// reads the output of a command would then wait until the program in the background ends too.
+#[cfg(windows)]
+fn keep_own_output() {
+    use windows_sys::Win32::{
+        Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation},
+        System::Console::{GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE},
+    };
+    for name in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: a handle that is not there only makes the call fail.
+        unsafe { SetHandleInformation(GetStdHandle(name), HANDLE_FLAG_INHERIT, 0) };
+    }
 }
 
 /// None at the end of the input. A message begins with its length, in the byte order of the computer.

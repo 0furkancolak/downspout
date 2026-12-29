@@ -2,7 +2,8 @@
 # Installs what installers.sh made, opens the window from where it lands, takes a picture of the
 # screen for dist/, and removes it again.
 # Only for a throwaway machine such as the one in CI: it changes the installed programs.
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "error: line $LINENO: $BASH_COMMAND" >&2' ERR
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 seconds_open=15
@@ -110,12 +111,14 @@ case "$(uname)" in
         try_window dist/window-windows.png "$installed/downspout.exe"
         MSYS2_ARG_CONV_EXCL='*' "$installed/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
         # The uninstaller goes on in a copy of itself after it returns.
+        # It takes the folder out of PATH last.
+        is_removed() { [ ! -e "$installed/downspout.exe" ] && ! path_of_user | grep -iq 'Programs.Downspout'; }
         for _ in $(seq 30); do
-            [ -e "$installed/downspout.exe" ] || break
+            if is_removed; then break; fi
             sleep 1
         done
         test ! -e "$installed/downspout.exe"
-        test "$(path_of_user | grep -ic 'Programs.Downspout')" = 0
+        is_removed
         ;;
 esac
 echo "installed, opened and removed Downspout $version"

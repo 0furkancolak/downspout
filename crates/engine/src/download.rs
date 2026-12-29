@@ -532,6 +532,8 @@ impl Plan {
         // The file is still locked, so nobody takes it for an unfinished one.
         fs::rename(&partial, &place).map_err(|error| failed("Could not make", &place, error))?;
         _ = fs::remove_file(Note::place(&partial));
+        // A connection that nobody needs any more may hold the file a little longer, and on Windows nobody could read it.
+        _ = file.unlock();
         Ok(place)
     }
 

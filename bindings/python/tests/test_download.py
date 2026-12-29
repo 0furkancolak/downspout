@@ -5,6 +5,7 @@ import hashlib
 import http.server
 import multiprocessing
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -63,13 +64,18 @@ class Downloads(unittest.TestCase):
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.server.server_port}/data.bin"
-        self.place = tempfile.TemporaryDirectory()
-        self.folder = Path(self.place.name)
+        self.folder = Path(tempfile.mkdtemp())
 
     def tearDown(self):
         self.server.shutdown()
         self.server.server_close()
-        self.place.cleanup()
+        # A download that was just stopped may still write down how far it is.
+        for _ in range(100):
+            shutil.rmtree(self.folder, ignore_errors=True)
+            if not self.folder.exists():
+                return
+            time.sleep(0.05)
+        self.fail("The folder is still in use")
 
     def test_a_file_and_its_progress(self):
         told = []

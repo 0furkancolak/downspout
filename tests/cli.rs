@@ -74,6 +74,11 @@ fn start(test: &str) -> Trial {
                 let (first, last) = range.and_then(|range| range.split_once('-')).unwrap_or(("0", ""));
                 let first: usize = first.trim().parse().unwrap();
                 let last = last.trim().parse().unwrap_or(SIZE - 1).min(SIZE - 1);
+                if first >= SIZE {
+                    let answer = b"HTTP/1.1 416 No\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                    _ = stream.write_all(answer);
+                    return;
+                }
                 let answer = format!(
                     "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes {first}-{last}/{SIZE}\r\n\
                      Content-Length: {}\r\nETag: \"a\"\r\nConnection: close\r\n\r\n",
@@ -171,7 +176,10 @@ fn a_download_goes_on_without_its_command() {
     let trial = start("goes-on");
     trial.is_slow.store(true, Ordering::Relaxed);
     let address = format!("{}/slow.bin", trial.site);
+    let begin = Instant::now();
     let (code, found) = trial.ask(&["get", &address, "--connections", "2", "--background"]);
+    // Whoever reads the output does not wait for the program in the background.
+    assert!(begin.elapsed() < Duration::from_secs(5), "{:?}", begin.elapsed());
     assert_eq!((code, found[0]["id"].as_u64()), (0, Some(1)));
     let (code, found) = trial.ask(&["wait", "1", "--seconds", "2"]);
     assert_eq!((code, found[0]["state"].as_str()), (3, Some("downloading")));

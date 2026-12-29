@@ -15,6 +15,7 @@ The first version.
 - A start time for each download, and quitting, sleep or shutdown when everything is finished
 - More details for those who want them: the server, times, and every connection by itself
 - What Downspout takes from the processor and the memory, in the window while it works and with `downspout status`
+- On Windows, `downspout get --background` returns at once also to a program that reads its output
 - Files that look large begin with several connections at once, and a server that refuses some of them still gives the file
 - The engine as a library for Rust, Python and Node.js
 - A command line for scripts and AI assistants, with JSON, that also works without a screen
