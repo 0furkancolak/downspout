@@ -63,11 +63,16 @@ jobs:
           pattern: package-*
           merge-multiple: true
       - run: sha256sum -- * > SHA256SUMS.txt && mv SHA256SUMS.txt SHA256SUMS
-      # A draft is visible only to the owner of the repository. The Mac packages in it have no signature
-      # of Apple, so they are best signed, approved and replaced before it is published.
+      # A release that was made on the page of GitHub together with the tag gets the files. A tag alone gets
+      # a draft, which only the owner of the repository sees.
       - run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Downspout ${GITHUB_REF_NAME#v}" \
-            --generate-notes --notes "$NOTES" -- *
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" --clobber -- *
+            gh release edit "$GITHUB_REF_NAME" --title "Downspout ${GITHUB_REF_NAME#v}" --notes "$NOTES"
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Downspout ${GITHUB_REF_NAME#v}" \
+              --notes "$NOTES" -- *
+          fi
         env:
           NOTES: |
             - Mac (Apple silicon and Intel): the `.dmg`

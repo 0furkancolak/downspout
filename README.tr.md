@@ -12,6 +12,12 @@ macOS, Windows ve Linux için ücretsiz indirme yöneticisi. Dosyayı birden faz
 
 ![Downspout penceresi: indirme listesi, seçili indirmenin parçaları ve hızı](docs/downspout.png)
 
+## İndirin
+
+[En yeni sürümü indirin](https://github.com/0furkancolak/downspout/releases/latest): Mac için `.dmg`, Windows için `-setup.exe`, Debian ve Ubuntu için `.deb`, diğer Linux dağıtımları için `.tar.gz`.
+
+Paketler henüz imzalı değil. Mac uygulamayı ilk seferinde durdurur: bir kez açın, sonra **Sistem Ayarları, Gizlilik ve Güvenlik** bölümünde **Yine de Aç** seçeneğini seçin. Windows da sorabilir: **Ek bilgi**, ardından **Yine de çalıştır** deyin.
+
 ## Neler yapar
 
 - **Dosyayı parça parça indirir.** Downspout 8 bağlantıyla başlar, indirme hızlandıkça 32'ye kadar bağlantı ekler. İşi biten bağlantı, kalan en uzun parçanın yarısını üstlenir.

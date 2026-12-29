@@ -12,6 +12,12 @@ English | [Türkçe](README.tr.md)
 
 ![The window of Downspout: a list of downloads, and the parts and the speed of the selected one](docs/downspout.png)
 
+## Get it
+
+[Download the newest version](https://github.com/0furkancolak/downspout/releases/latest): the `.dmg` for a Mac, the `-setup.exe` for Windows, the `.deb` for Debian and Ubuntu, and the `.tar.gz` for other Linux distributions.
+
+The packages are not signed yet. A Mac stops the app the first time: open it once, then choose **Open Anyway** in **System Settings, Privacy & Security**. Windows may ask too: choose **More info**, then **Run anyway**.
+
 ## What it does
 
 - **Loads a file in parts.** Downspout begins with 8 connections and adds more, up to 32, for as long as that makes the download faster. One that is done takes over half of the longest part that is left.
