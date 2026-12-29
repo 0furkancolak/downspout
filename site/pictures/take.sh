@@ -59,7 +59,7 @@ take connect-waiting
 ls -R "$HOME/.config/chromium" || true
 # The browser that has the extension takes the click on a link, and the window has to notice both.
 (cd "$npm_folder" && cp "$here/browser.mjs" . && node browser.mjs "$language" "$DOWNSPOUT_DATA_DIR/extension" "$pictures/popup-$language.png")
-take "browsers-$language" 1400x876+420+144
+take "browsers-$language" 1400x610+420+144
 keys Escape
 sleep 3
 take list-after-browser
@@ -122,3 +122,14 @@ keys ctrl+n
 keys Escape
 click 400 180
 take row-3
+click 195 701
+take row-4
+keys Escape
+click 400 140
+take row-5
+click 60 56
+downspout remove $(downspout list | awk '{print $1}') > /dev/null
+downspout get --background http://127.0.0.1:8000/index.html http://127.0.0.1:8000/sintel-subtitles.zip > /dev/null
+sleep 2
+click 400 140
+take row-6
