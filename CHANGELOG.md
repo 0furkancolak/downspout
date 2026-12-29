@@ -6,6 +6,7 @@
 - The form for a new download only takes from the clipboard what leads to a file or a video, and no other text or page
 - The sound of a YouTube video is always AAC when there is one, because many players are silent with the newer kinds
 - In a process that was forked from one with downloads, the library gives an error on a Mac instead of ending the process
+- The package for Debian and Ubuntu brings a font when there is none that the window can use
 
 ## 0.1.0
 

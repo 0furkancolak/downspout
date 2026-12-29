@@ -43,6 +43,8 @@ make_debian_package() {
     depends=$(cd "$work" && dpkg-shlibdeps -O "root/usr/bin/downspout" | sed 's/^shlibs:Depends=//')
     # The window loads these at run time, so the program file does not name them.
     depends+=", libxkbcommon-x11-0, libvulkan1, mesa-vulkan-drivers"
+    # Without one of the fonts that the window knows it does not open.
+    depends+=", fonts-dejavu-core | fonts-noto-core | fonts-ubuntu | fonts-cantarell"
     mkdir "$root/DEBIAN"
     cat > "$root/DEBIAN/control" <<CONTROL
 Package: downspout
